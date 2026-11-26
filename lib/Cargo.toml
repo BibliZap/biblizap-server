@@ -12,24 +12,24 @@ cache-sqlite = ["sqlx", "sqlx/sqlite"]
 cache-postgres = ["sqlx", "sqlx/postgres"]
 
 [dependencies]
-anyhow = "1.0.103"
-arrayvec = { version = "0.7.7", features = ["serde"] }
+anyhow = "1.0.105"
+arrayvec = { version = "0.7.8", features = ["serde"] }
 async-std = "1.13.2"
-futures = "0.3.32"
-lazy_static = "1.5.0"
-log = "0.4.33"
+futures = "0.3.34"
+lazy_static = "1.5.1"
+log = "0.4.35"
 nohash-hasher = "0.2.0"
-regex = "1.12.4"
-reqwest = { version = "0.13.4", features = ["blocking"] }
-serde = { version = "1.0.228", features = ["serde_derive"] }
-serde_json = "1.0.150"
-thiserror = "2.0.18"
-tokio = { version = "1.52.3", features = ["rt", "full"] }
+regex = "1.13.2"
+reqwest = { version = "0.13.5", features = ["blocking"] }
+serde = { version = "1.0.229", features = ["serde_derive"] }
+serde_json = "1.0.154"
+thiserror = "2.0.21"
+tokio = { version = "1.54.1", features = ["rt", "full"] }
 sqlx = { version = "0.9", features = [
     "runtime-tokio",
     "macros",
 ], optional = true }
-async-trait = "0.1.89"
+async-trait = "0.1.92"
 
 [dev-dependencies]
 dotenvy = "0.15.7"
