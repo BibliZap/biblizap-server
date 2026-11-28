@@ -164,6 +164,17 @@ Defaults: bind_address=127.0.0.1, port=35642. The server will listen on the
 configured address and port; if you omit flags, values are discovered using the
 precedence shown above and in `--help`.
 
+### Reverse Proxy (Nginx)
+
+The Nginx configuration used for the main `biblizap.org` instance is provided at
+[`deploy/biblizap.nginx.conf`](deploy/biblizap.nginx.conf) and can be adapted as an
+example for other instances (replace `biblizap.org` and the TLS certificate paths,
+and remove the `app.biblizap.org` redirect blocks if not needed):
+
+- Proxies to `127.0.0.1:35642` and matches the 2 MiB corpus upload limit (`client_max_body_size 2m`)
+- Extends `proxy_read_timeout` and applies in-memory rate limiting (`limit_req_zone`) on `/api` and `/api/corpus/enrich/`
+- Logs only `4xx`/`5xx` responses in `access_log` so normal `2xx`/`3xx` requests do not write client IP addresses to disk
+
 ### Building the OpenAlex Database
 
 The OpenAlex database is built with a separate CLI so the web server stays focused on serving the app:
