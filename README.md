@@ -174,6 +174,7 @@ and remove the `app.biblizap.org` redirect blocks if not needed):
 - Proxies to `127.0.0.1:35642` and matches the 2 MiB corpus upload limit (`client_max_body_size 2m`)
 - Extends `proxy_read_timeout` and applies in-memory rate limiting (`limit_req_zone`) on `/api` and `/api/corpus/enrich/`
 - Logs only `4xx`/`5xx` responses in `access_log` so normal `2xx`/`3xx` requests do not write client IP addresses to disk
+- Pairs with [`deploy/biblizap.fail2ban.conf`](deploy/biblizap.fail2ban.conf) (`/etc/fail2ban/jail.d/biblizap.conf`) for `nginx-limit-req` and `nginx-botsearch` bans without mixing in host-level jails
 
 ### Building the OpenAlex Database
 
