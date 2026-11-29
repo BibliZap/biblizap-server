@@ -1,5 +1,8 @@
 use rand::seq::SliceRandom;
 use yew::prelude::*;
+use yew_router::prelude::Link;
+
+use crate::common::Route;
 
 /// Component for displaying legal information, including disclaimer, privacy policy, etc.
 #[function_component(LegalInformation)]
@@ -163,6 +166,17 @@ pub fn how_it_works() -> Html {
                 <h3 class="h4">{"Results — copy-ready example"}</h3>
                 <div class="border rounded bg-body-tertiary p-3">
                     <p class="mb-0">{RESULTS_REPORTING_TEMPLATE}</p>
+                </div>
+            </section>
+            <section class="mb-5" aria-labelledby="usage-heading">
+                <h2 id="usage-heading"><i class="bi bi-activity px-2"></i>{"Usage statistics"}</h2>
+                <p class="p-3 mb-2">
+                    {"Aggregate search volume over time is publicly visible on the usage page."}
+                </p>
+                <div class="px-3">
+                    <Link<Route> to={Route::Usage} classes="btn btn-outline-primary btn-sm">
+                        <i class="bi bi-graph-up me-2"></i>{"View usage chart"}
+                    </Link<Route>>
                 </div>
             </section>
         </div>
