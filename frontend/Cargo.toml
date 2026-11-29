@@ -23,6 +23,12 @@ web-sys = { version = "0.3.107", features = [
     "DataTransfer",
     "CanvasRenderingContext2d",
     "HtmlCanvasElement",
+    "Element",
+    "DomRect",
+    "TouchEvent",
+    "TouchList",
+    "Touch",
+    "KeyboardEvent",
 ] }
 yew = { version = "0.23.0", features = ["csr"] }
 yew-router = "0.20.0"
