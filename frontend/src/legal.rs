@@ -29,9 +29,29 @@ pub fn legal_information() -> Html {
                 <a href="/how-it-works#how-to-report-a-biblizap-search">{"See how to report a BibliZap search."}</a>
             </p>
             <h3>{"Privacy Policy"}</h3>
-            <p class="p-3">
-                {"No personal information is collected on this website."}
-            </p>
+            <div class="p-3">
+                <p>
+                    {"BibliZap does not require user accounts and does not use tracking cookies, advertising trackers, or browser fingerprinting."}
+                </p>
+                <ul>
+                    <li class="mb-2">
+                        <strong>{"Search and geographic analytics (GDPR Art. 6(1)(f) — Legitimate Interest): "}</strong>
+                        {"To monitor reliability and compile aggregate usage and bibliometric research statistics, BibliZap logs search parameters (seed DOIs/PMIDs, search depth and direction, result limit, and uploaded DOI exclusion lists) and request timings without user identifiers. For successful searches, the request IP address is resolved locally in memory via a local geolocation database to derive an approximate country code and is immediately discarded—IP addresses are never stored in the analytics database or sent to external geolocation APIs. Only aggregated totals are exposed publicly on the "}
+                        <Link<Route> to={Route::Usage}>{"usage page"}</Link<Route>>
+                        {"."}
+                    </li>
+                    <li class="mb-2">
+                        <strong>{"Security logs (GDPR Art. 6(1)(f) — Legitimate Interest): "}</strong>
+                        {"To protect the service against abuse and automated scraping, our reverse proxy temporarily logs IP addresses exclusively for HTTP error responses (4xx/5xx) and rate-limit violations (fail2ban). Normal successful requests (2xx/3xx) do not write client IP addresses to web-server access logs."}
+                    </li>
+                    <li>
+                        <strong>{"Your rights and contact: "}</strong>
+                        {"Under the GDPR, you may request information or object to processing where applicable (GDPR Art. 11 notes that unlinked analytics without user identifiers generally cannot be traced back to an individual). For any privacy question, contact us at "}
+                        <a href="mailto:contact@biblizap.org">{"contact@biblizap.org"}</a>
+                        {"."}
+                    </li>
+                </ul>
+            </div>
             <h3>{"Intellectual Property"}</h3>
             <p class="p-3">
                 {"All intellectual property rights in and to the content and materials on this website are owned by us or our licensors."}<br/>
