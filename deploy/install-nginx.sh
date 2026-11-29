@@ -148,7 +148,7 @@ if [ -z "$UPSTREAM" ]; then
 	UPSTREAM=$(resolve_upstream)
 fi
 
-if [[ ! "$UPSTREAM" =~ ^[A-Za-z0-9.\[\]:-]+$ ]]; then
+if [[ ! "$UPSTREAM" =~ ^([A-Za-z0-9.-]+|\[[0-9A-Fa-f:]+\]):[0-9]+$ ]]; then
 	echo "Invalid upstream address: '$UPSTREAM'" >&2
 	exit 1
 fi
