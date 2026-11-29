@@ -94,6 +94,10 @@ The installer:
 Existing configuration is preserved during upgrades. Use
 `sudo ./install.sh --reconfigure` to replace it; the installer creates a backup
 first. Use `--binary PATH` if the release binary is in a different location.
+Pass `--nginx` (optionally with `--domain DOMAIN`) and/or `--fail2ban` to also
+apply the checked-in Nginx and fail2ban configurations via
+[`deploy/install-nginx.sh`](deploy/install-nginx.sh) and
+[`deploy/install-fail2ban.sh`](deploy/install-fail2ban.sh).
 
 To check service status after install:
 
@@ -174,7 +178,16 @@ and remove the `app.biblizap.org` redirect blocks if not needed):
 - Proxies to `127.0.0.1:35642` and matches the 2 MiB corpus upload limit (`client_max_body_size 2m`)
 - Extends `proxy_read_timeout` and applies in-memory rate limiting (`limit_req_zone`) on `/api` and `/api/corpus/enrich/`
 - Logs only `4xx`/`5xx` responses in `access_log` so normal `2xx`/`3xx` requests do not write client IP addresses to disk
-- Pairs with [`deploy/biblizap.fail2ban.conf`](deploy/biblizap.fail2ban.conf) (`/etc/fail2ban/jail.d/biblizap.conf`) for `nginx-limit-req` and `nginx-botsearch` bans without mixing in host-level jails
+- Pairs with [`deploy/biblizap.fail2ban.conf`](deploy/biblizap.fail2ban.conf) (`/etc/fail2ban/jail.d/biblizap.conf`) for `biblizap-limit-req` and `biblizap-botsearch` jails without mixing in host-level jails
+
+Once Let's Encrypt certificates are provisioned for your domain, you can install
+or update both configurations either via `sudo ./install.sh --nginx --fail2ban`
+(adding `--domain your.domain.org` if not `biblizap.org`) or standalone:
+
+```bash
+sudo ./deploy/install-nginx.sh
+sudo ./deploy/install-fail2ban.sh
+```
 
 ### Building the OpenAlex Database
 

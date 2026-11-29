@@ -13,19 +13,29 @@ SERVICE_TARGET="/etc/systemd/system/biblizap.service"
 SERVICE_NAME="biblizap.service"
 SERVICE_USER="biblizap"
 SERVICE_GROUP="biblizap"
+NGINX_INSTALLER="$SCRIPT_DIR/deploy/install-nginx.sh"
+FAIL2BAN_INSTALLER="$SCRIPT_DIR/deploy/install-fail2ban.sh"
 RECONFIGURE=false
+INSTALL_NGINX=false
+INSTALL_FAIL2BAN=false
+NGINX_DOMAIN="biblizap.org"
+DOMAIN_SET=false
 
 usage() {
 	cat <<EOF
-Usage: $SCRIPT_NAME [--binary PATH] [--reconfigure]
+Usage: $SCRIPT_NAME [--binary PATH] [--reconfigure] [--nginx [--domain DOMAIN]] [--fail2ban]
 
 Install or upgrade the BibliZap server and its systemd service.
 
 Options:
-	--binary PATH    Release binary to install
-	                 (default: ./target/release/biblizap-server)
-	--reconfigure    Replace the existing configuration after confirmation
-	-h, --help       Show this help
+	--binary PATH     Release binary to install
+	                  (default: ./target/release/biblizap-server)
+	--reconfigure     Replace the existing configuration after confirmation
+	--nginx           Install/update the Nginx reverse-proxy site configuration
+	--domain DOMAIN   Domain name passed to deploy/install-nginx.sh (requires --nginx;
+	                  default: biblizap.org)
+	--fail2ban        Install/update the BibliZap fail2ban jails
+	-h, --help        Show this help
 EOF
 }
 
@@ -43,6 +53,23 @@ while [ "$#" -gt 0 ]; do
 			RECONFIGURE=true
 			shift
 			;;
+		--nginx)
+			INSTALL_NGINX=true
+			shift
+			;;
+		--domain)
+			if [ "$#" -lt 2 ]; then
+				echo "--domain requires a hostname" >&2
+				exit 1
+			fi
+			NGINX_DOMAIN="$2"
+			DOMAIN_SET=true
+			shift 2
+			;;
+		--fail2ban)
+			INSTALL_FAIL2BAN=true
+			shift
+			;;
 		-h|--help)
 			usage
 			exit 0
@@ -54,6 +81,11 @@ while [ "$#" -gt 0 ]; do
 			;;
 	esac
 done
+
+if [ "$DOMAIN_SET" = true ] && [ "$INSTALL_NGINX" = false ]; then
+	echo "--domain requires --nginx" >&2
+	exit 1
+fi
 
 if [ "$(id -u)" -ne 0 ]; then
 	echo "This installer must be run as root (or via sudo)." >&2
@@ -73,6 +105,16 @@ fi
 
 if [ ! -f "$SERVICE_SOURCE" ]; then
 	echo "Systemd unit not found at '$SERVICE_SOURCE'." >&2
+	exit 1
+fi
+
+if [ "$INSTALL_NGINX" = true ] && [ ! -f "$NGINX_INSTALLER" ]; then
+	echo "Nginx installer not found at '$NGINX_INSTALLER'." >&2
+	exit 1
+fi
+
+if [ "$INSTALL_FAIL2BAN" = true ] && [ ! -f "$FAIL2BAN_INSTALLER" ]; then
+	echo "Fail2ban installer not found at '$FAIL2BAN_INSTALLER'." >&2
 	exit 1
 fi
 
@@ -224,4 +266,12 @@ else
 	echo "The server did not remain active. Current status:" >&2
 	systemctl status --no-pager "$SERVICE_NAME" >&2 || true
 	exit 1
+fi
+
+if [ "$INSTALL_NGINX" = true ]; then
+	bash "$NGINX_INSTALLER" --domain "$NGINX_DOMAIN"
+fi
+
+if [ "$INSTALL_FAIL2BAN" = true ]; then
+	bash "$FAIL2BAN_INSTALLER"
 fi
