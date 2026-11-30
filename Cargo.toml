@@ -26,6 +26,7 @@ dotenvy = "0.15.7"
 env_logger = "0.11.12"
 hex = "0.4.3"
 log = "0.4.35"
+maxminddb = "0.33"
 num_cpus = "1.17"
 reqwest = "0.13.5"
 serde = { version = "1.0.229", features = ["derive"] }
