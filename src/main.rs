@@ -9,7 +9,7 @@ use thiserror::Error;
 
 mod common;
 mod corpus;
-mod country_code;
+mod geoip;
 mod health;
 mod snowball;
 mod tracking;

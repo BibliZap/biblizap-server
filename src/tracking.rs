@@ -1,6 +1,6 @@
 use serde_json::Value;
 
-use crate::country_code::CountryCode;
+use crate::geoip::CountryCode;
 
 /// Logs a successful search event asynchronously.
 pub fn log_search_success(

@@ -1,7 +1,21 @@
-#[path = "../shared/country_code.rs"]
-mod inner;
+//! Embedded IP-to-country geolocation database and country-code types.
+//!
+//! Source: `sapics/ip-location-db` (`user-country.mmdb`, PDDL-1.0 public domain).
+//! To refresh the bundled database:
+//! ```sh
+//! curl -fsSL -o /tmp/user-country.mmdb \
+//!   https://github.com/sapics/ip-location-db/releases/download/latest/user-country.mmdb
+//! zstd -19 -f /tmp/user-country.mmdb -o data/user-country.mmdb.zst
+//! ```
 
-pub use inner::CountryCode;
+#[path = "../shared/country_code.rs"]
+mod country_code;
+
+pub use country_code::CountryCode;
+
+/// `zstd`-compressed MaxMind-compatible MMDB (`user-country.mmdb`, IPv4 + IPv6).
+#[allow(dead_code)]
+pub const EMBEDDED_COUNTRY_MMDB_ZST: &[u8] = include_bytes!("../data/user-country.mmdb.zst");
 
 impl<DB> sqlx::Type<DB> for CountryCode
 where
@@ -54,7 +68,18 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::CountryCode;
+    use super::{CountryCode, EMBEDDED_COUNTRY_MMDB_ZST};
+
+    #[test]
+    fn embedded_mmdb_decompresses_with_valid_header() {
+        let decompressed =
+            zstd::decode_all(EMBEDDED_COUNTRY_MMDB_ZST).expect("zstd decompression should succeed");
+        let marker = b"\xab\xcd\xefMaxMind.com";
+        assert!(
+            decompressed.windows(marker.len()).any(|w| w == marker),
+            "decompressed payload must contain MaxMind MMDB metadata marker"
+        );
+    }
 
     #[sqlx::test]
     async fn postgres_encode_decode_roundtrip(pool: sqlx::PgPool) -> Result<(), sqlx::Error> {
