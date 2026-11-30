@@ -1,11 +1,14 @@
 use serde_json::Value;
 
+use crate::country_code::CountryCode;
+
 /// Logs a successful search event asynchronously.
 pub fn log_search_success(
     article_count: usize,
     request_started_ms: i64,
     request_completed_ms: i64,
     request_inputs: Option<Value>,
+    country_code: Option<CountryCode>,
     pool: sqlx::PgPool,
 ) {
     tokio::spawn(async move {
@@ -21,15 +24,17 @@ pub fn log_search_success(
                 endpoint,
                 request_started_ms,
                 request_completed_ms,
-                metadata
+                metadata,
+                country_code
             )
-            VALUES ($1, $2, $3, $4, $5)
+            VALUES ($1, $2, $3, $4, $5, $6)
             "#,
             "search_success",
             "/api",
             request_started_ms,
             request_completed_ms,
-            metadata
+            metadata,
+            country_code as _
         )
         .execute(&pool)
         .await;

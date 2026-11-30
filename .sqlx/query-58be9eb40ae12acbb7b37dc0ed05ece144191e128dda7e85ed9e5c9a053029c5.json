@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO bbz_events (\n                event_type,\n                endpoint,\n                request_started_ms,\n                request_completed_ms,\n                metadata,\n                country_code\n            )\n            VALUES ($1, $2, $3, $4, $5, $6)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Varchar",
+        "Varchar",
+        "Int8",
+        "Int8",
+        "Jsonb",
+        "Varchar"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "58be9eb40ae12acbb7b37dc0ed05ece144191e128dda7e85ed9e5c9a053029c5"
+}

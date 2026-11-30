@@ -103,6 +103,7 @@ pub async fn snowball_request(req_body: String, config: web::Data<AppConfig>) ->
                 request_started_ms,
                 request_completed_ms,
                 request_inputs.clone(),
+                None,
                 pool,
             );
 
