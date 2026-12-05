@@ -212,6 +212,9 @@ async fn main() -> std::io::Result<()> {
 
     log::info!("Connected to tracking database");
 
+    geoip::init();
+    log::info!("Initialized embedded GeoIP database");
+
     let config = web::Data::new(AppConfig {
         lens_api_key,
         cache_backend,

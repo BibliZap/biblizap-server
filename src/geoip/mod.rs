@@ -9,8 +9,11 @@
 //! ```
 
 mod country_code;
+mod error;
 mod lookup;
+mod request;
 
 pub use country_code::CountryCode;
-#[allow(unused_imports)]
-pub use lookup::lookup_country;
+pub use error::GeoIpError;
+pub use lookup::{init, lookup_country};
+pub use request::request_country;

@@ -1,9 +1,10 @@
 use crate::common::*;
 use crate::corpus;
+use crate::geoip;
 use crate::tracking;
 
 use super::{AppConfig, Error};
-use actix_web::{HttpResponse, Responder, web};
+use actix_web::{HttpRequest, HttpResponse, Responder, web};
 use biblizap_rs::{SearchFor, lens::cache::postgres::PostgresBackend};
 use serde::Deserialize;
 
@@ -79,7 +80,11 @@ async fn handle_request(
 /// Actix-web handler for the `/api` endpoint.
 /// Receives the request body, extracts parameters, performs the snowball search,
 /// and returns the results as JSON or an error response.
-pub async fn snowball_request(req_body: String, config: web::Data<AppConfig>) -> impl Responder {
+pub async fn snowball_request(
+    req: HttpRequest,
+    req_body: String,
+    config: web::Data<AppConfig>,
+) -> impl Responder {
     let request_started_ms = epoch_ms();
     let request_inputs = serde_json::from_str::<serde_json::Value>(&req_body).ok();
     let snowball: Result<String, Error> = handle_request(
@@ -98,12 +103,19 @@ pub async fn snowball_request(req_body: String, config: web::Data<AppConfig>) ->
             log::info!("Request completed successfully");
 
             let article_count = snowball.matches("\"doi\":").count();
+            let country_code = match geoip::request_country(&req) {
+                Ok(code) => code,
+                Err(error) => {
+                    log::warn!("GeoIP lookup failed: {error}");
+                    None
+                }
+            };
             tracking::log_search_success(
                 article_count,
                 request_started_ms,
                 request_completed_ms,
                 request_inputs.clone(),
-                None,
+                country_code,
                 pool,
             );
 
