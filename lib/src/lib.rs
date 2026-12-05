@@ -10,32 +10,19 @@ pub mod lens;
 pub mod pubmed;
 
 pub use common::SearchFor;
-use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::lens::{cache::CacheBackend, lensid::LensId};
+
+#[path = "../../shared/article.rs"]
+mod shared_article;
+
+pub use shared_article::Article;
 
 #[derive(Error, Debug)]
 pub enum Error {
     #[error(transparent)]
     LensError(#[from] lens::error::LensError),
-}
-
-/// Represents an article with core bibliographic information.
-///
-/// This struct is used throughout the library to represent articles
-/// retrieved from various sources.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash)]
-pub struct Article {
-    pub first_author: Option<String>,
-    pub year_published: Option<i32>,
-    pub journal: Option<String>,
-    pub title: Option<String>,
-    pub summary: Option<String>,
-    pub doi: Option<String>,
-    pub pmid: Option<String>,
-    pub citations: Option<i32>,
-    pub score: Option<i32>,
 }
 
 fn compare_ranked_articles(
