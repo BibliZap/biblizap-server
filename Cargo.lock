@@ -614,7 +614,6 @@ dependencies = [
  "tokio",
  "urlencoding",
  "uuid",
- "yew-router",
  "zstd 0.13.6",
 ]
 

@@ -45,7 +45,6 @@ time = "=0.3.51"
 tokio = "1.54.1"
 urlencoding = "2.1"
 uuid = { version = "1.29", features = ["v4", "serde"] }
-yew-router = "0.20.0"
 zstd = "0.13.6"
 
 
