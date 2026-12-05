@@ -7,6 +7,26 @@ use yew_router::prelude::*;
 /// Maximum number of seed articles accepted by the BibliZap server.
 pub const MAX_SEEDS: usize = 100;
 
+/// Validates if a string is a valid DOI.
+/// DOIs start with "10." followed by at least 4 digits, a "/", and a suffix.
+pub fn is_valid_doi(s: &str) -> bool {
+    s.starts_with("10.")
+        && s.len() > 7 // Minimum: "10.1234/x"
+        && s.contains('/')
+        && s.chars().skip(3).take_while(|c| c.is_ascii_digit()).count() >= 4
+}
+
+/// Validates if a string is a valid PMID.
+/// PMIDs are purely numeric identifiers.
+pub fn is_valid_pmid(s: &str) -> bool {
+    !s.is_empty() && s.chars().all(|c| c.is_ascii_digit())
+}
+
+/// Validates if a string is either a valid DOI or PMID.
+pub fn is_valid_id(s: &str) -> bool {
+    is_valid_doi(s) || is_valid_pmid(s)
+}
+
 /// Custom error type for the frontend application.
 #[derive(Error, Debug)]
 pub enum Error {
@@ -126,8 +146,6 @@ pub enum Route {
     BibliZapResults,
     #[at("/systematic-review")]
     SystematicReview,
-    #[at("/seed-selection")]
-    SeedSelection,
     #[at("/contact")]
     Contact,
     #[at("/legal")]
@@ -137,17 +155,6 @@ pub enum Route {
     NotFound,
     #[at("/usage")]
     Usage,
-}
-
-/// Query params for `/seed-selection?bibliography=…`
-#[derive(Clone, PartialEq, Debug, serde::Serialize, serde::Deserialize)]
-pub struct SeedSelectionQuery {
-    /// Hex-encoded SHA-256 hash of the uploaded bibliography corpus.
-    pub bibliography: String,
-    /// Space-separated hashes of the optional exclusion corpora.
-    /// Accept old links using the singular `denylist` parameter.
-    #[serde(default, alias = "denylist", skip_serializing_if = "Option::is_none")]
-    pub denylists: Option<String>,
 }
 
 /// Enum representing the direction of the snowball search.

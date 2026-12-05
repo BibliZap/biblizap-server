@@ -26,7 +26,6 @@ mod systematic_review;
 use systematic_review::*;
 
 mod seed_selection;
-use seed_selection::*;
 
 pub mod pubmed;
 use pubmed::*;
@@ -73,7 +72,6 @@ fn switch(routes: Route) -> Html {
         Route::BibliZapResults => html! { <BibliZapResults /> },
         Route::HowItWorks => html! { <HowItWorks /> },
         Route::SystematicReview => html! { <SystematicReviewPage /> },
-        Route::SeedSelection => html! { <SeedSelectionPage /> },
         Route::Contact => html! { <Contact /> },
         Route::LegalInformation => html! { <LegalInformation /> },
         Route::NotFound => html! { <BibliZapSearchPage/> },

@@ -6,8 +6,20 @@ use web_sys::{DragEvent, HtmlInputElement};
 use yew::prelude::*;
 use yew_router::prelude::*;
 
-use crate::common::{Route, SeedSelectionQuery, MAX_SEEDS};
+use crate::common::{is_valid_id, BibliZapResultsQuery, Route, MAX_SEEDS};
 use crate::search::denylist::{extract_dois, upload_denylist_to_backend};
+
+fn normalize_unique_ids(raw_ids: Vec<String>) -> Vec<String> {
+    let mut seen = HashSet::new();
+    let mut normalized = Vec::new();
+    for id in raw_ids {
+        let candidate = id.trim().to_lowercase();
+        if is_valid_id(&candidate) && seen.insert(candidate.clone()) {
+            normalized.push(candidate);
+        }
+    }
+    normalized
+}
 
 #[derive(Clone)]
 struct ExclusionFile {
@@ -64,6 +76,9 @@ pub fn SystematicReviewPage() -> Html {
         let bib_dois = bib_dois.clone();
         let bib_reader = bib_reader.clone();
         Callback::from(move |file: File| {
+            // Cancel any previous in-flight read and clear prior selection/error before loading.
+            *bib_reader.borrow_mut() = None;
+            bib_dois.set(None);
             error.set(None);
             let bib_dois = bib_dois.clone();
             let error = error.clone();
@@ -75,12 +90,26 @@ pub fn SystematicReviewPage() -> Html {
                         return;
                     }
                 };
-                match extract_dois(&content) {
-                    Some(dois) if !dois.is_empty() => bib_dois.set(Some(dois)),
-                    _ => error.set(Some(
+                let Some(raw_dois) = extract_dois(&content) else {
+                    error.set(Some(
                         "No DOIs found. Make sure the file is a valid .ris, .nbib, or .bzd file."
                             .to_string(),
-                    )),
+                    ));
+                    return;
+                };
+                let dois = normalize_unique_ids(raw_dois);
+                if dois.is_empty() {
+                    error.set(Some(
+                        "No valid DOIs or PMIDs found. Make sure the file is a valid .ris, .nbib, or .bzd file."
+                            .to_string(),
+                    ));
+                } else if dois.len() > MAX_SEEDS {
+                    error.set(Some(format!(
+                        "Too many seed articles: found {} (maximum {MAX_SEEDS}). Upload up to {MAX_SEEDS} seeds — larger lists belong in the exclusion box.",
+                        dois.len()
+                    )));
+                } else {
+                    bib_dois.set(Some(dois));
                 }
             });
             *bib_reader.borrow_mut() = Some(task);
@@ -90,10 +119,12 @@ pub fn SystematicReviewPage() -> Html {
     let on_remove_bib = {
         let bib_dois = bib_dois.clone();
         let bib_reader = bib_reader.clone();
+        let error = error.clone();
         Callback::from(move |_: MouseEvent| {
             // Dropping the reader cancels an in-progress file read as well.
             *bib_reader.borrow_mut() = None;
             bib_dois.set(None);
+            error.set(None);
         })
     };
 
@@ -147,7 +178,7 @@ pub fn SystematicReviewPage() -> Html {
         Callback::from(move |index: usize| excl_files.dispatch(ExclusionAction::Remove(index)))
     };
 
-    let on_continue = {
+    let on_run = {
         let bib_dois = bib_dois.clone();
         let excl_files = excl_files.clone();
         let uploading = uploading.clone();
@@ -163,7 +194,7 @@ pub fn SystematicReviewPage() -> Html {
             let uploading_c = uploading.clone();
             let navigator = navigator.clone();
             spawn_local(async move {
-                let bib_hash = match upload_denylist_to_backend(bib).await {
+                let bib_hash = match upload_denylist_to_backend(bib.clone()).await {
                     Ok(h) => h,
                     Err(e) => {
                         error.set(Some(format!("Upload failed: {e}")));
@@ -171,10 +202,10 @@ pub fn SystematicReviewPage() -> Html {
                         return;
                     }
                 };
-                let mut excl_hashes = Vec::new();
+                let mut denylist_hashes = vec![hex::encode(bib_hash)];
                 for file in excl {
                     match upload_denylist_to_backend(file.dois).await {
-                        Ok(hash) => excl_hashes.push(hex::encode(hash)),
+                        Ok(hash) => denylist_hashes.push(hex::encode(hash)),
                         Err(e) => {
                             error.set(Some(format!(
                                 "Exclusion upload failed for {}: {e}",
@@ -186,10 +217,13 @@ pub fn SystematicReviewPage() -> Html {
                     }
                 }
                 let _ = navigator.push_with_query(
-                    &Route::SeedSelection,
-                    &SeedSelectionQuery {
-                        bibliography: hex::encode(bib_hash),
-                        denylists: (!excl_hashes.is_empty()).then(|| excl_hashes.join(" ")),
+                    &Route::BibliZapResults,
+                    &BibliZapResultsQuery {
+                        ids: bib.join(" "),
+                        depth: None,
+                        output_max_size: None,
+                        search_for: None,
+                        denylists: Some(denylist_hashes.join(" ")),
                     },
                 );
             });
@@ -200,12 +234,17 @@ pub fn SystematicReviewPage() -> Html {
     let excl_doi_count = unique_exclusion_doi_count(&excl_files.0);
     let excl_fc = excl_files.0.len();
     let is_uploading = *uploading;
+    let run_label = match bib_doi_count {
+        Some(1) => "Run BibliZap with 1 seed".to_string(),
+        Some(n) => format!("Run BibliZap with {n} seeds"),
+        None => "Run BibliZap".to_string(),
+    };
 
     html! {
         <div>
             <h2 class="mb-1">{"Systematic Review"}</h2>
             <p class="text-muted mb-4">
-                {"Upload your existing reference list to browse its articles and select seeds for BibliZap."}
+                {format!("Upload your bibliography (up to {MAX_SEEDS} articles) and optional exclusion lists to run BibliZap directly.")}
             </p>
             if let Some(msg) = (*error).clone() {
                 <div class="alert alert-danger mb-3" role="alert">
@@ -245,7 +284,7 @@ pub fn SystematicReviewPage() -> Html {
             <div class="d-flex align-items-center gap-3">
                 <button
                     class="btn btn-primary"
-                    onclick={on_continue}
+                    onclick={on_run}
                     disabled={is_uploading || *is_reading_excl || bib_doi_count.is_none()}
                 >
                     if is_uploading {
@@ -255,8 +294,8 @@ pub fn SystematicReviewPage() -> Html {
                         </>
                     } else {
                         <>
-                            <i class="bi bi-arrow-right me-2" />
-                            {"Continue"}
+                            <i class="bi bi-search me-2" />
+                            { run_label }
                         </>
                     }
                 </button>
@@ -318,6 +357,7 @@ fn BibDropZone(props: &BibDropZoneProps) -> Html {
         Callback::from(move |e: Event| {
             let input: HtmlInputElement = e.target_unchecked_into();
             let file = input.files().and_then(|f| f.get(0)).map(File::from);
+            input.set_value("");
             if let Some(f) = file {
                 on_file.emit(f);
             }
@@ -357,7 +397,7 @@ fn BibDropZone(props: &BibDropZoneProps) -> Html {
                 <small class="text-muted">{".ris, .nbib, .bzd"}</small>
             }
             <small class="text-muted">
-                {format!("You can select up to {MAX_SEEDS} seed articles. ")}
+                {format!("Maximum {MAX_SEEDS} seed articles (automatically excluded from results). ")}
                 <a href="mailto:contact@biblizap.org">{"Contact us"}</a>
                 {" to request a higher limit."}
             </small>
@@ -478,5 +518,28 @@ fn ExclDropZone(props: &ExclDropZoneProps) -> Html {
             </small>
             <input type="file" accept=".ris,.nbib,.bzd" multiple=true disabled={props.is_reading} hidden=true onchange={onchange} />
         </label>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::normalize_unique_ids;
+
+    #[test]
+    fn normalize_unique_ids_dedups_and_drops_invalid_entries() {
+        let input = vec![
+            " 10.1016/J.CELL.2020.01.040 ".to_string(),
+            "10.1016/j.cell.2020.01.040".to_string(),
+            "not-a-doi".to_string(),
+            "".to_string(),
+            "32109876".to_string(),
+        ];
+        assert_eq!(
+            normalize_unique_ids(input),
+            vec![
+                "10.1016/j.cell.2020.01.040".to_string(),
+                "32109876".to_string()
+            ]
+        );
     }
 }

@@ -5,7 +5,7 @@ use wasm_bindgen_futures::spawn_local;
 use yew::prelude::*;
 use yew_router::prelude::*;
 
-use crate::common::{BibliZapResultsQuery, Route, SeedSelectionQuery, MAX_SEEDS};
+use crate::common::{BibliZapResultsQuery, Route, MAX_SEEDS};
 use crate::results::{Article, Item, Spinner};
 
 #[derive(Clone, PartialEq)]
@@ -27,8 +27,8 @@ pub struct SeedPickerProps {
     /// Hex-encoded SHA-256 hashes of exclusion corpora to pre-filter results.
     #[prop_or_default]
     pub exclusion_hashes: Vec<String>,
-    /// Whether the bibliography corpus itself should be added to the BibliZap denylist.
-    /// `true` for systematic reviews (already-read papers), `false` for PubMed keyword searches.
+    /// Whether the source corpus itself should also be added to the BibliZap denylist.
+    /// Typically `false` for keyword-search results.
     #[prop_or(true)]
     pub use_bibliography_as_denylist: bool,
 }
@@ -99,23 +99,6 @@ pub fn SeedPicker(props: &SeedPickerProps) -> Html {
             }
         }
     }
-}
-
-#[function_component]
-pub fn SeedSelectionPage() -> Html {
-    let location = use_location().unwrap();
-
-    let query = location.query::<SeedSelectionQuery>().ok();
-    let bibliography_hash = query
-        .as_ref()
-        .map(|q| q.bibliography.clone())
-        .unwrap_or_default();
-    let exclusion_hashes: Vec<String> = query
-        .and_then(|q| q.denylists)
-        .map(|hashes| hashes.split_whitespace().map(str::to_owned).collect())
-        .unwrap_or_default();
-
-    html! { <SeedPicker {bibliography_hash} {exclusion_hashes} /> }
 }
 
 #[derive(Clone, PartialEq, Properties)]
