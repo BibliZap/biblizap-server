@@ -45,4 +45,5 @@ chrono = "0.4.45"
 rust_xlsxwriter = { version = "0.95.0", features = ["wasm", "serde"] }
 url = "2.5.9"
 hex = "0.4.3"
+postcard = { version = "1.2", default-features = false, features = ["use-std"] }
 time = { version = "0.3", features = ["wasm-bindgen", "macros"] }

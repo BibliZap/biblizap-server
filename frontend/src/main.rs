@@ -19,6 +19,9 @@ use search::*;
 
 mod common;
 
+#[path = "../../shared/country_code.rs"]
+mod country_code;
+
 #[path = "../../shared/upload_limit.rs"]
 mod upload_limit;
 

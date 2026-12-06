@@ -1,4 +1,6 @@
-use std::collections::HashMap;
+use std::collections::BTreeMap;
+
+use crate::country_code::CountryCode;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum BinSize {
@@ -146,13 +148,16 @@ pub enum ChartMode {
     Cumulative,
 }
 
+pub type DailyCountryCounts = BTreeMap<Option<CountryCode>, i64>;
+pub type UsageByDay = BTreeMap<i32, DailyCountryCounts>;
+
 #[derive(Clone, PartialEq, Debug)]
 pub struct UsageData {
-    pub data: HashMap<i32, i64>,
+    pub data: UsageByDay,
 }
 
-impl From<HashMap<i32, i64>> for UsageData {
-    fn from(data: HashMap<i32, i64>) -> Self {
+impl From<UsageByDay> for UsageData {
+    fn from(data: UsageByDay) -> Self {
         UsageData { data }
     }
 }
@@ -161,23 +166,31 @@ impl UsageData {
     pub fn get_first_date(&self) -> Option<time::Date> {
         self.data
             .keys()
-            .min()
-            .and_then(|&julian| time::Date::from_julian_day(julian).ok())
+            .next()
+            .copied()
+            .and_then(|julian| time::Date::from_julian_day(julian).ok())
     }
 
     pub fn get_last_date(&self) -> Option<time::Date> {
         self.data
             .keys()
-            .max()
-            .and_then(|&julian| time::Date::from_julian_day(julian).ok())
+            .next_back()
+            .copied()
+            .and_then(|julian| time::Date::from_julian_day(julian).ok())
     }
 
     pub fn get_total_requests(&self) -> i64 {
-        self.data.values().sum()
+        self.data
+            .values()
+            .flat_map(|by_country| by_country.values())
+            .sum()
     }
 
     pub fn get_requests_for_julian_date(&self, julian_date: i32) -> i64 {
-        self.data.get(&julian_date).copied().unwrap_or(0)
+        self.data
+            .get(&julian_date)
+            .map(|by_country| by_country.values().sum())
+            .unwrap_or(0)
     }
 
     pub fn get_requests_for_date(&self, date: time::Date) -> i64 {
@@ -532,13 +545,13 @@ pub fn format_bin_range(start: time::Date, end_exclusive: time::Date) -> String 
 
 pub async fn fetch_usage_data() -> Result<UsageData, Box<dyn std::error::Error>> {
     let response = gloo_net::http::Request::post("/api/usage_info/")
-        .header("Content-Type", "text/plain")
         .send()
         .await?;
     if !response.ok() {
         return Err(format!("Server returned HTTP {}", response.status()).into());
     }
-    let data: HashMap<i32, i64> = response.json().await?;
+    let bytes = response.binary().await?;
+    let data: UsageByDay = postcard::from_bytes(&bytes)?;
     Ok(data.into())
 }
 
@@ -550,7 +563,7 @@ mod tests {
     fn sample_data(entries: &[(time::Date, i64)]) -> UsageData {
         let map = entries
             .iter()
-            .map(|(d, count)| (d.to_julian_day(), *count))
+            .map(|(d, count)| (d.to_julian_day(), BTreeMap::from([(None, *count)])))
             .collect();
         UsageData { data: map }
     }
@@ -652,5 +665,31 @@ mod tests {
             format_bin_range(date!(2026 - 11 - 29), date!(2026 - 11 - 30)),
             "Nov 29, 2026"
         );
+    }
+
+    #[test]
+    fn country_breakdown_sums_totals_and_roundtrips_postcard() {
+        let fr = CountryCode::parse("FR").unwrap();
+        let us = CountryCode::parse("US").unwrap();
+        let d1 = date!(2026 - 11 - 28);
+        let d2 = date!(2026 - 11 - 29);
+
+        let raw: UsageByDay = BTreeMap::from([
+            (
+                d1.to_julian_day(),
+                BTreeMap::from([(None, 2), (Some(fr), 5)]),
+            ),
+            (d2.to_julian_day(), BTreeMap::from([(Some(us), 3)])),
+        ]);
+
+        let bytes = postcard::to_stdvec(&raw).unwrap();
+        let decoded: UsageByDay = postcard::from_bytes(&bytes).unwrap();
+        let data = UsageData::from(decoded);
+
+        assert_eq!(data.get_first_date(), Some(d1));
+        assert_eq!(data.get_last_date(), Some(d2));
+        assert_eq!(data.get_requests_for_date(d1), 7);
+        assert_eq!(data.get_requests_for_date(d2), 3);
+        assert_eq!(data.get_total_requests(), 10);
     }
 }
