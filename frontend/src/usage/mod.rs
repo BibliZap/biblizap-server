@@ -3,9 +3,11 @@ use std::rc::Rc;
 use yew::prelude::*;
 
 mod chart;
+mod countries;
 mod data;
 
 use chart::{SeriesPoints, UsageChart};
+use countries::CountryBreakdownSection;
 use data::*;
 
 use crate::results::{ErrorMessage, Spinner};
@@ -157,6 +159,30 @@ fn UsageContainer(UsageProps { data }: &UsageProps) -> Html {
 
     let active_idx = (*hovered_idx).filter(|&i| i < points.0.len());
     let active_drag = (*drag_range).filter(|&(lo, hi)| lo < hi && hi < points.0.len());
+
+    let (country_start, country_end, country_window_label) = if let Some((lo, hi)) = active_drag {
+        let start = points.0[lo].start_date;
+        let end = points.0[hi].end_date;
+        (start, end, format!("Selected: {}", format_bin_range(start, end)))
+    } else {
+        let start = points.0[0].start_date;
+        let end = points.0[points.0.len() - 1].end_date;
+        let label = if *range == TimeRange::All {
+            format!("All time ({})", format_bin_range(start, end))
+        } else {
+            format!(
+                "Last {} ({})",
+                range.description(),
+                format_bin_range(start, end)
+            )
+        };
+        (start, end, label)
+    };
+
+    let country_breakdown = use_memo(
+        (data.clone(), country_start, country_end),
+        |(data, start, end)| build_country_breakdown(data, *start, *end),
+    );
 
     let (ticker_value, ticker_sub, ticker_badge) = if let Some((lo, hi)) = active_drag {
         let slice = &points.0[lo..=hi];
@@ -423,6 +449,46 @@ fn UsageContainer(UsageProps { data }: &UsageProps) -> Html {
                         </button>
                     </div>
                 </div>
+
+                // Optional detailed table right beneath the chart controls
+                if *show_table {
+                    <div class="pt-3 mt-3 border-top">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <h3 class="h6 mb-0">{ format!("{} Breakdown ({} buckets)", active_bin.label(), points.0.len()) }</h3>
+                        </div>
+                        <div class="table-responsive" style="max-height: 360px; overflow-y: auto;">
+                            <table class="table table-sm table-hover align-middle mb-0 usage-tabular">
+                                <thead class="sticky-top bg-body">
+                                    <tr>
+                                        <th>{"Period"}</th>
+                                        <th class="text-end">{"Searches"}</th>
+                                        <th class="text-end">{ active_bin.moving_avg_label() }</th>
+                                        <th class="text-end">{"Cumulative"}</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    { for points.0.iter().rev().map(|pt| {
+                                        html! {
+                                            <tr>
+                                                <td>
+                                                    { format_bin_range(pt.start_date, pt.end_date) }
+                                                    if pt.is_partial {
+                                                        <span class="badge text-bg-secondary ms-2">{"in progress"}</span>
+                                                    }
+                                                </td>
+                                                <td class="text-end fw-semibold">{ format_int(pt.count) }</td>
+                                                <td class="text-end text-body-secondary">
+                                                    { pt.moving_avg.map(|v| format!("{:.1}", v)).unwrap_or_else(|| "—".to_string()) }
+                                                </td>
+                                                <td class="text-end text-body-secondary">{ format_int(pt.cumulative) }</td>
+                                            </tr>
+                                        }
+                                    }) }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                }
             </div>
 
             // KPI Summary Strip
@@ -457,45 +523,11 @@ fn UsageContainer(UsageProps { data }: &UsageProps) -> Html {
                 </div>
             </div>
 
-            // Optional detailed table
-            if *show_table {
-                <div class="usage-surface p-3">
-                    <div class="d-flex justify-content-between align-items-center mb-2">
-                        <h3 class="h6 mb-0">{ format!("{} Breakdown ({} buckets)", active_bin.label(), points.0.len()) }</h3>
-                    </div>
-                    <div class="table-responsive" style="max-height: 360px; overflow-y: auto;">
-                        <table class="table table-sm table-hover align-middle mb-0 usage-tabular">
-                            <thead class="sticky-top bg-body">
-                                <tr>
-                                    <th>{"Period"}</th>
-                                    <th class="text-end">{"Searches"}</th>
-                                    <th class="text-end">{ active_bin.moving_avg_label() }</th>
-                                    <th class="text-end">{"Cumulative"}</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                { for points.0.iter().rev().map(|pt| {
-                                    html! {
-                                        <tr>
-                                            <td>
-                                                { format_bin_range(pt.start_date, pt.end_date) }
-                                                if pt.is_partial {
-                                                    <span class="badge text-bg-secondary ms-2">{"in progress"}</span>
-                                                }
-                                            </td>
-                                            <td class="text-end fw-semibold">{ format_int(pt.count) }</td>
-                                            <td class="text-end text-body-secondary">
-                                                { pt.moving_avg.map(|v| format!("{:.1}", v)).unwrap_or_else(|| "—".to_string()) }
-                                            </td>
-                                            <td class="text-end text-body-secondary">{ format_int(pt.cumulative) }</td>
-                                        </tr>
-                                    }
-                                }) }
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            }
+            // Geographic Breakdown synced with active window / drag selection
+            <CountryBreakdownSection
+                breakdown={(*country_breakdown).clone()}
+                window_label={country_window_label}
+            />
         </div>
     }
 }

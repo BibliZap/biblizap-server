@@ -416,6 +416,73 @@ pub fn build_usage_series(
     }
 }
 
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct CountryRow {
+    pub code: CountryCode,
+    pub count: i64,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct CountryBreakdown {
+    pub known: Vec<CountryRow>,
+    pub known_total: i64,
+    pub unknown_total: i64,
+}
+
+impl CountryBreakdown {
+    pub fn total(&self) -> i64 {
+        self.known_total + self.unknown_total
+    }
+}
+
+/// Aggregates country counts across `[start_inclusive, end_exclusive)`, sorted descending by count.
+pub fn build_country_breakdown(
+    data: &UsageData,
+    start_inclusive: time::Date,
+    end_exclusive: time::Date,
+) -> CountryBreakdown {
+    let start_julian = start_inclusive.to_julian_day();
+    let end_julian = end_exclusive.to_julian_day();
+    if start_julian >= end_julian {
+        return CountryBreakdown {
+            known: Vec::new(),
+            known_total: 0,
+            unknown_total: 0,
+        };
+    }
+
+    let mut counts: BTreeMap<CountryCode, i64> = BTreeMap::new();
+    let mut known_total: i64 = 0;
+    let mut unknown_total: i64 = 0;
+
+    for (_, by_country) in data.data.range(start_julian..end_julian) {
+        for (country_opt, &count) in by_country {
+            if count <= 0 {
+                continue;
+            }
+            match country_opt {
+                Some(code) => {
+                    *counts.entry(*code).or_insert(0) += count;
+                    known_total += count;
+                }
+                None => unknown_total += count,
+            }
+        }
+    }
+
+    let mut known: Vec<CountryRow> = counts
+        .into_iter()
+        .map(|(code, count)| CountryRow { code, count })
+        .collect();
+    known.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.code.cmp(&b.code)));
+
+    CountryBreakdown {
+        known,
+        known_total,
+        unknown_total,
+    }
+}
+
 /// Computes a clean upper bound and evenly spaced Y-axis ticks for `[0, max_val]`.
 pub fn nice_y_ticks(max_val: i64) -> (i64, Vec<i64>) {
     if max_val <= 0 {
@@ -691,5 +758,59 @@ mod tests {
         assert_eq!(data.get_requests_for_date(d1), 7);
         assert_eq!(data.get_requests_for_date(d2), 3);
         assert_eq!(data.get_total_requests(), 10);
+    }
+
+    #[test]
+    fn country_breakdown_aggregates_and_ranks_window() {
+        let fr = CountryCode::parse("FR").unwrap();
+        let us = CountryCode::parse("US").unwrap();
+        let de = CountryCode::parse("DE").unwrap();
+        let d1 = date!(2026 - 11 - 27);
+        let d2 = date!(2026 - 11 - 28);
+        let d3 = date!(2026 - 11 - 29);
+
+        let data = UsageData::from(BTreeMap::from([
+            (
+                d1.to_julian_day(),
+                BTreeMap::from([(Some(fr), 4), (Some(us), 4), (None, 3)]),
+            ),
+            (
+                d2.to_julian_day(),
+                BTreeMap::from([(Some(de), 2), (Some(fr), 1), (None, 1)]),
+            ),
+            (d3.to_julian_day(), BTreeMap::from([(Some(us), 10)])),
+        ]));
+
+        // Window [d1, d3) includes d1 and d2 but excludes d3.
+        let breakdown = build_country_breakdown(&data, d1, d3);
+        assert_eq!(breakdown.known_total, 11);
+        assert_eq!(breakdown.unknown_total, 4);
+        assert_eq!(breakdown.total(), 15);
+        assert_eq!(
+            breakdown.known,
+            vec![
+                CountryRow {
+                    code: fr,
+                    count: 5
+                },
+                CountryRow {
+                    code: us,
+                    count: 4
+                },
+                CountryRow {
+                    code: de,
+                    count: 2
+                },
+            ]
+        );
+
+        // Matches series summary total over the same window.
+        let series = build_usage_series(&data, TimeRange::Week, BinSize::Daily, d3);
+        let full_breakdown = build_country_breakdown(
+            &data,
+            series.points.first().unwrap().start_date,
+            series.points.last().unwrap().end_date,
+        );
+        assert_eq!(full_breakdown.total(), series.summary.total_in_range);
     }
 }

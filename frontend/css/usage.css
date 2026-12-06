@@ -358,9 +358,134 @@
     background-color: #fbbf24;
 }
 
+/* Country provenance breakdown */
+.usage-country-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+.usage-country-row {
+    display: grid;
+    grid-template-columns: minmax(150px, 240px) minmax(80px, 1fr) auto;
+    align-items: center;
+    gap: 0.5rem 0.9rem;
+    padding: 0.3rem 0.45rem;
+    border-radius: 0.5rem;
+    transition: background-color 0.12s ease;
+}
+
+.usage-country-row:hover {
+    background-color: var(--bs-secondary-bg);
+}
+
+.usage-country-row.is-muted {
+    color: var(--bs-secondary-color);
+}
+
+.usage-country-row.is-separated {
+    border-top: 1px dashed var(--bs-border-color);
+    padding-top: 0.55rem;
+    margin-top: 0.2rem;
+    border-radius: 0 0 0.5rem 0.5rem;
+}
+
+.usage-country-meta {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-width: 0;
+}
+
+.usage-country-rank {
+    width: 1.5rem;
+    text-align: right;
+    font-size: 0.78rem;
+    color: var(--bs-secondary-color);
+    flex-shrink: 0;
+}
+
+.usage-country-flag {
+    font-size: 1.05rem;
+    line-height: 1;
+    flex-shrink: 0;
+}
+
+.usage-country-icon {
+    width: 1.15rem;
+    text-align: center;
+    color: var(--bs-secondary-color);
+    flex-shrink: 0;
+}
+
+.usage-country-name {
+    font-size: 0.88rem;
+    font-weight: 500;
+}
+
+.usage-country-code {
+    font-family: var(--bs-font-monospace);
+    font-size: 0.72rem;
+    color: var(--bs-secondary-color);
+    background-color: var(--bs-secondary-bg);
+    padding: 0.05rem 0.35rem;
+    border-radius: 0.3rem;
+    flex-shrink: 0;
+}
+
+.usage-country-bar-track {
+    height: 8px;
+    border-radius: 999px;
+    background-color: var(--bs-secondary-bg);
+    overflow: hidden;
+}
+
+.usage-country-bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    background-color: #1a5fb4;
+    transition: width 0.2s ease;
+}
+
+[data-bs-theme="dark"] .usage-country-bar-fill {
+    background-color: #60a5fa;
+}
+
+.usage-country-bar-fill.is-muted {
+    background-color: var(--bs-secondary-color);
+    opacity: 0.55;
+}
+
+.usage-country-stats {
+    display: flex;
+    align-items: baseline;
+    justify-content: flex-end;
+    gap: 0.55rem;
+    min-width: 6.5rem;
+    font-size: 0.86rem;
+    white-space: nowrap;
+}
+
+.usage-country-pct {
+    width: 3.3rem;
+    text-align: right;
+    font-size: 0.78rem;
+    color: var(--bs-secondary-color);
+}
+
 @media (max-width: 575.98px) {
     .usage-pill {
         padding: 0.25rem 0.5rem;
         font-size: 0.78rem;
+    }
+
+    .usage-country-row {
+        grid-template-columns: 1fr auto;
+        gap: 0.3rem 0.6rem;
+    }
+
+    .usage-country-bar-track {
+        grid-column: 1 / -1;
+        order: 3;
     }
 }
