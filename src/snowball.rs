@@ -23,13 +23,13 @@ struct SnowballParameters {
 
 /// Handles the core logic of performing the snowball search using biblizap-rs.
 /// Takes the request body (JSON string) and the Lens API key.
-/// Returns a JSON string representing the search results or an error.
+/// Returns the matching articles or an error.
 async fn handle_request(
     req_body: &str,
     lens_api_key: &str,
     cache_backend: &PostgresBackend,
     database_pool: &sqlx::PgPool,
-) -> Result<String, Error> {
+) -> Result<Vec<biblizap_rs::Article>, Error> {
     let parameters = serde_json::from_str::<SnowballParameters>(req_body)?;
     log::info!("Received request: {:?}", parameters);
 
@@ -67,27 +67,21 @@ async fn handle_request(
     )
     .await?;
 
-    let json_str = serde_json::to_string(&snowball)?;
-    log::debug!(
-        "Sending {} articles, {} characters response",
-        snowball.len(),
-        json_str.len()
-    );
-
-    Ok(json_str)
+    Ok(snowball)
 }
 
 /// Actix-web handler for the `/api` endpoint.
 /// Receives the request body, extracts parameters, performs the snowball search,
-/// and returns the results as JSON or an error response.
+/// and returns the results as `postcard` (default) or JSON when `?format=json` is requested.
 pub async fn snowball_request(
     req: HttpRequest,
+    query: web::Query<FormatQuery>,
     req_body: String,
     config: web::Data<AppConfig>,
 ) -> impl Responder {
     let request_started_ms = epoch_ms();
     let request_inputs = serde_json::from_str::<serde_json::Value>(&req_body).ok();
-    let snowball: Result<String, Error> = handle_request(
+    let snowball = handle_request(
         &req_body,
         &config.lens_api_key,
         &config.cache_backend,
@@ -99,10 +93,8 @@ pub async fn snowball_request(
     let pool = config.database_pool.clone();
 
     match snowball {
-        Ok(snowball) => {
-            log::info!("Request completed successfully");
-
-            let article_count = snowball.matches("\"doi\":").count();
+        Ok(articles) => {
+            let article_count = articles.len();
             let country_code = match geoip::request_country(&req) {
                 Ok(code) => code,
                 Err(error) => {
@@ -119,7 +111,14 @@ pub async fn snowball_request(
                 pool,
             );
 
-            HttpResponse::Ok().body(snowball)
+            let response = serialized_response(&articles, query.format);
+            if response.status().is_success() {
+                log::info!(
+                    "Request completed successfully ({article_count} articles, {:?})",
+                    query.format
+                );
+            }
+            response
         }
         Err(error) => {
             log::error!("Request failed: {error:?}");

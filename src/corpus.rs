@@ -3,6 +3,7 @@ use std::collections::{BTreeSet, HashSet};
 use actix_web::{HttpResponse, Responder, web};
 
 use crate::AppConfig;
+use crate::common::{FormatQuery, serialized_response};
 
 pub async fn upload_corpus(req_body: String, config: web::Data<AppConfig>) -> impl Responder {
     let corpus = Corpus::from_flat_string(&req_body);
@@ -37,6 +38,7 @@ pub async fn download_corpus(
 
 pub async fn enrich_corpus(
     path: web::Path<String>,
+    query: web::Query<FormatQuery>,
     config: web::Data<AppConfig>,
 ) -> impl Responder {
     let hash_bytes = match hex::decode(path.as_str()) {
@@ -69,7 +71,7 @@ pub async fn enrich_corpus(
     )
     .await
     {
-        Ok(articles) => HttpResponse::Ok().json(articles),
+        Ok(articles) => serialized_response(&articles, query.format),
         Err(e) => HttpResponse::InternalServerError().body(format!("Failed to enrich corpus: {e}")),
     }
 }

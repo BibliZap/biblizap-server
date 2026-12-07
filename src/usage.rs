@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use crate::AppConfig;
+use crate::common::{ResponseFormat, serialized_response};
 use crate::geoip::CountryCode;
 use actix_web::{HttpResponse, Responder, web};
 
@@ -45,18 +46,11 @@ pub async fn usage_info_request(config: web::Data<AppConfig>) -> impl Responder 
         }
     };
 
-    match postcard::to_stdvec(&usage_info) {
-        Ok(payload) => {
-            log::info!("Usage info request completed successfully");
-            HttpResponse::Ok()
-                .content_type("application/octet-stream")
-                .body(payload)
-        }
-        Err(error) => {
-            log::error!("Usage info serialization failed: {error:?}");
-            HttpResponse::InternalServerError().body(format!("Error: {error}"))
-        }
+    let response = serialized_response(&usage_info, ResponseFormat::Postcard);
+    if response.status().is_success() {
+        log::info!("Usage info request completed successfully");
     }
+    response
 }
 
 #[cfg(test)]
