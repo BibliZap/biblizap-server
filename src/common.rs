@@ -3,6 +3,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use actix_web::HttpResponse;
 use serde::{Deserialize, Serialize};
 
+use crate::error::SerializationError;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ResponseFormat {
@@ -18,18 +20,23 @@ pub struct FormatQuery {
 }
 
 /// Serializes `value` as `postcard` (default) or JSON into an HTTP 200 response.
-pub fn serialized_response<T: Serialize>(value: &T, format: ResponseFormat) -> HttpResponse {
+pub fn serialized_response<T: Serialize>(
+    value: &T,
+    format: ResponseFormat,
+) -> Result<HttpResponse, SerializationError> {
     match format {
-        ResponseFormat::Postcard => match postcard::to_stdvec(value) {
-            Ok(payload) => HttpResponse::Ok()
+        ResponseFormat::Postcard => {
+            let payload = postcard::to_stdvec(value)?;
+            Ok(HttpResponse::Ok()
                 .content_type("application/octet-stream")
-                .body(payload),
-            Err(error) => {
-                log::error!("Postcard serialization failed: {error:?}");
-                HttpResponse::InternalServerError().body(format!("Error: {error}"))
-            }
-        },
-        ResponseFormat::Json => HttpResponse::Ok().json(value),
+                .body(payload))
+        }
+        ResponseFormat::Json => {
+            let payload = serde_json::to_vec(value)?;
+            Ok(HttpResponse::Ok()
+                .content_type("application/json")
+                .body(payload))
+        }
     }
 }
 
@@ -83,7 +90,9 @@ mod tests {
 
     #[actix_web::test]
     async fn format_query_defaults_to_postcard_and_accepts_json_override() {
-        async fn echo_format(query: web::Query<FormatQuery>) -> actix_web::HttpResponse {
+        async fn echo_format(
+            query: web::Query<FormatQuery>,
+        ) -> Result<actix_web::HttpResponse, crate::error::SerializationError> {
             serialized_response(&sample_articles(), query.format)
         }
 

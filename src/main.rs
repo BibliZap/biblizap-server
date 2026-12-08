@@ -9,6 +9,7 @@ use thiserror::Error;
 
 mod common;
 mod corpus;
+mod error;
 mod geoip;
 mod health;
 mod snowball;

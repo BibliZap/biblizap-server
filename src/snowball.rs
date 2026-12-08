@@ -111,14 +111,16 @@ pub async fn snowball_request(
                 pool,
             );
 
-            let response = serialized_response(&articles, query.format);
-            if response.status().is_success() {
-                log::info!(
-                    "Request completed successfully ({article_count} articles, {:?})",
-                    query.format
-                );
+            match serialized_response(&articles, query.format) {
+                Ok(response) => {
+                    log::info!(
+                        "Request completed successfully ({article_count} articles, {:?})",
+                        query.format
+                    );
+                    response
+                }
+                Err(error) => HttpResponse::from_error(error),
             }
-            response
         }
         Err(error) => {
             log::error!("Request failed: {error:?}");

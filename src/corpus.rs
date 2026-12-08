@@ -71,7 +71,9 @@ pub async fn enrich_corpus(
     )
     .await
     {
-        Ok(articles) => serialized_response(&articles, query.format),
+        Ok(articles) => {
+            serialized_response(&articles, query.format).unwrap_or_else(HttpResponse::from_error)
+        }
         Err(e) => HttpResponse::InternalServerError().body(format!("Failed to enrich corpus: {e}")),
     }
 }

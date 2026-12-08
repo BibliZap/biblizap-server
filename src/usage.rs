@@ -46,11 +46,16 @@ pub async fn usage_info_request(config: web::Data<AppConfig>) -> impl Responder 
         }
     };
 
-    let response = serialized_response(&usage_info, ResponseFormat::Postcard);
-    if response.status().is_success() {
-        log::info!("Usage info request completed successfully");
+    match serialized_response(&usage_info, ResponseFormat::Postcard) {
+        Ok(response) => {
+            log::info!("Usage info request completed successfully");
+            response
+        }
+        Err(error) => {
+            log::error!("Usage info serialization failed: {error:?}");
+            HttpResponse::from_error(error)
+        }
     }
-    response
 }
 
 #[cfg(test)]
