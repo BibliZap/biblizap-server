@@ -1,7 +1,7 @@
 # Active Project: Centralized API Error Handling & Boundary Logging
 
 ## Goal
-Standardize error handling across all `biblizap-server` API endpoints so business logic returns strongly typed `Result<T, ApiError>` via `?`, while a single API boundary layer handles HTTP status mapping, structured `tracing` logs, and `bbz_events` error recording.
+Standardize error handling across all `biblizap-server` API endpoints using idiomatic Actix-web primitives (`Result<HttpResponse, ApiError>` + `impl ResponseError` + a single `middleware::from_fn` boundary): handlers propagate errors with `?`, Actix attaches `ApiError` to `HttpResponse` via `from_error`, and the middleware handles structured `tracing` logs and `bbz_events` error recording in one place.
 
 ## Current Gaps
 - `src/pubmed.rs`: multiple manual `match` branches returning `HttpResponse` directly with zero logging, no `bbz_events` tracking, and no upstream status check (`error_for_status()`).
@@ -12,15 +12,15 @@ Standardize error handling across all `biblizap-server` API endpoints so busines
 
 ## Planned Steps
 
-1. **Unified `ApiError` & Fallible Serialization (`src/error.rs`, `src/common.rs`)**
-   - Introduce a centralized `ApiError` enum covering validation/client errors (`400`, `404`), upstream HTTP failures (`502`), and internal/database/serialization failures (`500`).
+1. **Unified `ApiError` (`impl ResponseError`) & Fallible Serialization (`src/error.rs`, `src/common.rs`)**
+   - Introduce `ApiError` implementing `actix_web::ResponseError` (`status_code()` + `error_response()`) covering validation/client errors (`400`, `404`), upstream HTTP failures (`502`), and internal/database/serialization failures (`500`, keeping raw internal details in `ApiError` while keeping client `500` messages safe).
    - Change `serialized_response` to return `Result<HttpResponse, ApiError>` so both `postcard::to_stdvec` and `serde_json::to_vec` failures propagate via `?` instead of returning an opaque `500` `HttpResponse`.
 
-2. **Propagate `Result<T, ApiError>` with `?` Across Handlers**
-   - Keep business functions (`snowball.rs`, `corpus.rs`, `pubmed.rs`, `usage.rs`) strongly typed (`Result<Vec<Article>, ApiError>`, `Result<UsageByDay, ApiError>`, `Result<String, ApiError>`, etc.) — never untyped `serde_json::Value`, which breaks `postcard` typing and adds allocation overhead.
-   - Replace manual `match` boilerplate with `?`; deduplicate hex-hash decoding in `src/corpus.rs`; verify upstream PubMed responses with `error_for_status()`.
+2. **Return `Result<HttpResponse, ApiError>` with `?` Across Handlers**
+   - Refactor `snowball.rs`, `corpus.rs`, `pubmed.rs`, and `usage.rs` handlers to return `Result<HttpResponse, ApiError>` (keeping internal helpers typed like `Result<Vec<Article>, ApiError>` / `Result<UsageByDay, ApiError>`), replacing manual `match` boilerplate with `?`.
+   - Deduplicate hex-hash decoding in `src/corpus.rs` and check upstream PubMed HTTP statuses with `error_for_status()`.
 
-3. **`tracing` & Unified Boundary Tracking (`src/main.rs`, `src/tracking.rs`)**
+3. **`tracing` & `middleware::from_fn` API Boundary (`src/main.rs`, `src/tracking.rs`)**
    - Switch server logging initialization in `src/main.rs` from `env_logger` to `tracing-subscriber` (preserving compatibility with `log` crates and ensuring client IP addresses are never traced or persisted).
-   - Generalize `tracking::log_search_error` to accept `endpoint` (or event metadata) so any `/api*` boundary failure records cleanly into `bbz_events` (while avoiding `bbz_events` noise from unrouted bot `404` requests).
-   - Handle `Result<HttpResponse, ApiError>` at a single API boundary helper that emits `tracing` logs (`warn` for `4xx`, `error` for `5xx`), records in `bbz_events`, and maps `ApiError` to its HTTP status and body.
+   - Generalize `tracking::log_search_error` into endpoint-aware tracking so any `/api*` boundary error logs to `bbz_events` (avoiding `bbz_events` noise from unrouted bot `404` requests).
+   - Add an `actix_web::middleware::from_fn` boundary on the `/api*` routes that measures timing, inspects `res.response().error()` (covering both handler `ApiError`s and Actix extractor errors such as invalid `?format=...` queries, with optional `request_inputs` passed via `req.extensions_mut()`), emits `tracing` logs (`warn` on `4xx`, `error` on `5xx`), and records failures in `bbz_events`.
