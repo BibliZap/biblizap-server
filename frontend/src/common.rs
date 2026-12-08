@@ -35,6 +35,8 @@ pub enum Error {
     #[error(transparent)]
     Json(#[from] serde_json::Error),
     #[error(transparent)]
+    Postcard(#[from] postcard::Error),
+    #[error(transparent)]
     Io(#[from] std::io::Error),
     #[error(transparent)]
     Request(#[from] gloo_net::Error),
@@ -64,6 +66,23 @@ pub enum Error {
     TooManyIds(usize),
     #[error("No valid identifiers provided")]
     NoValidIds,
+}
+
+/// Checks `response.ok()`, reads a `postcard` binary body, and decodes `T`.
+pub async fn decode_postcard_response<T: serde::de::DeserializeOwned>(
+    response: &gloo_net::http::Response,
+) -> Result<T, Error> {
+    if !response.ok() {
+        let body = response.text().await.unwrap_or_default();
+        let message = if body.is_empty() {
+            format!("HTTP {}", response.status())
+        } else {
+            body
+        };
+        return Err(Error::Api(message));
+    }
+    let bytes = response.binary().await?;
+    Ok(postcard::from_bytes(&bytes)?)
 }
 
 /// Enum representing missing values from NodeRefs.

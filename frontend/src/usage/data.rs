@@ -614,11 +614,7 @@ pub async fn fetch_usage_data() -> Result<UsageData, Box<dyn std::error::Error>>
     let response = gloo_net::http::Request::post("/api/usage_info/")
         .send()
         .await?;
-    if !response.ok() {
-        return Err(format!("Server returned HTTP {}", response.status()).into());
-    }
-    let bytes = response.binary().await?;
-    let data: UsageByDay = postcard::from_bytes(&bytes)?;
+    let data: UsageByDay = crate::common::decode_postcard_response(&response).await?;
     Ok(data.into())
 }
 

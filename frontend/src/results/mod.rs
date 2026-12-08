@@ -247,14 +247,7 @@ pub async fn run_snowball_with_ids(
         .send()
         .await?;
 
-    let result_text = response.text().await?;
-
-    if !response.ok() {
-        return Err(Error::Api(result_text));
-    }
-
-    let value = serde_json::from_str::<serde_json::Value>(&result_text)?;
-    let mut articles = serde_json::from_value::<Vec<Article>>(value)?;
+    let mut articles: Vec<Article> = crate::common::decode_postcard_response(&response).await?;
 
     // Stable sorting preserves the backend's Lens ID order for score ties.
     articles.sort_by(|a, b| b.score.cmp(&a.score));
@@ -448,5 +441,42 @@ pub fn ErrorMessage(props: &ErrorProps) -> Html {
                 {props.msg.to_owned()}
             </div>
         </div>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Article;
+
+    #[test]
+    fn postcard_roundtrip_preserves_article_fields() {
+        let articles = vec![
+            Article {
+                first_author: Some("Ada Lovelace".to_string()),
+                year_published: Some(1843),
+                journal: Some("Scientific Memoirs".to_string()),
+                title: Some("Notes on the Analytical Engine".to_string()),
+                summary: None,
+                doi: Some("10.1234/notes".to_string()),
+                pmid: None,
+                citations: Some(42),
+                score: Some(99),
+            },
+            Article {
+                first_author: None,
+                year_published: None,
+                journal: None,
+                title: Some("Untitled".to_string()),
+                summary: Some("Abstract text".to_string()),
+                doi: None,
+                pmid: Some("12345678".to_string()),
+                citations: None,
+                score: Some(1),
+            },
+        ];
+
+        let encoded = postcard::to_stdvec(&articles).unwrap();
+        let decoded: Vec<Article> = postcard::from_bytes(&encoded).unwrap();
+        assert_eq!(decoded, articles);
     }
 }

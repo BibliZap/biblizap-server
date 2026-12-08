@@ -5,8 +5,14 @@ use wasm_bindgen_futures::spawn_local;
 use yew::prelude::*;
 use yew_router::prelude::*;
 
-use crate::common::{BibliZapResultsQuery, Route, MAX_SEEDS};
+use crate::common::{decode_postcard_response, BibliZapResultsQuery, Error, Route, MAX_SEEDS};
 use crate::results::{Article, Item, Spinner};
+
+async fn fetch_enriched_articles(hash: &str) -> Result<Vec<Article>, Error> {
+    let url = format!("/api/corpus/enrich/{hash}");
+    let response = Request::get(&url).send().await?;
+    decode_postcard_response(&response).await
+}
 
 #[derive(Clone, PartialEq)]
 enum LoadState {
@@ -49,18 +55,9 @@ pub fn SeedPicker(props: &SeedPickerProps) -> Html {
                 ));
             } else {
                 spawn_local(async move {
-                    let url = format!("/api/corpus/enrich/{}", hash);
-                    match Request::get(&url).send().await {
-                        Ok(resp) if resp.ok() => match resp.json::<Vec<Article>>().await {
-                            Ok(articles) => load_state.set(LoadState::Loaded(articles)),
-                            Err(e) => load_state
-                                .set(LoadState::Error(format!("Failed to parse response: {e}"))),
-                        },
-                        Ok(resp) => load_state.set(LoadState::Error(format!(
-                            "Server error: HTTP {}",
-                            resp.status()
-                        ))),
-                        Err(e) => load_state.set(LoadState::Error(format!("Request failed: {e}"))),
+                    match fetch_enriched_articles(&hash).await {
+                        Ok(articles) => load_state.set(LoadState::Loaded(articles)),
+                        Err(e) => load_state.set(LoadState::Error(e.to_string())),
                     }
                 });
             }
