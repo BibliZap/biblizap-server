@@ -4,9 +4,7 @@ use actix_web::{HttpResponse, ResponseError, http::StatusCode, web};
 
 use crate::AppConfig;
 use crate::common::{FormatQuery, serialized_response};
-use crate::error::{
-    SerializationError, biblizap_error_response, biblizap_status, sanitized_error_response,
-};
+use crate::error::{BiblizapApiError, SerializationError, text_error_response};
 
 fn decode_hash_hex(raw: &str) -> Result<[u8; 32], CorpusError> {
     hex::decode(raw)
@@ -82,25 +80,64 @@ pub enum CorpusError {
     Serialization(#[from] SerializationError),
 }
 
-impl ResponseError for CorpusError {
+/// Client-safe projection of [`CorpusError`] returned over HTTP.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum CorpusApiError {
+    #[error("Invalid hash format")]
+    InvalidHash,
+    #[error("Corpus not found")]
+    NotFound,
+    #[error("Invalid exclusion corpus hash")]
+    InvalidExclusionHash,
+    #[error("Exclusion corpus not found")]
+    ExclusionCorpusNotFound,
+    #[error(transparent)]
+    ResearchApi(#[from] BiblizapApiError),
+    #[error("Internal server error")]
+    InternalError,
+}
+
+impl From<&CorpusError> for CorpusApiError {
+    fn from(error: &CorpusError) -> Self {
+        match error {
+            CorpusError::InvalidHash => Self::InvalidHash,
+            CorpusError::NotFound | CorpusError::DatabaseError(sqlx::Error::RowNotFound) => {
+                Self::NotFound
+            }
+            CorpusError::InvalidExclusionHash => Self::InvalidExclusionHash,
+            CorpusError::ExclusionCorpusNotFound => Self::ExclusionCorpusNotFound,
+            CorpusError::Biblizap(err) => Self::ResearchApi(BiblizapApiError::from(err)),
+            CorpusError::DatabaseError(_)
+            | CorpusError::CompressionError(_)
+            | CorpusError::Serialization(_) => Self::InternalError,
+        }
+    }
+}
+
+impl ResponseError for CorpusApiError {
     fn status_code(&self) -> StatusCode {
         match self {
             Self::InvalidHash | Self::InvalidExclusionHash | Self::ExclusionCorpusNotFound => {
                 StatusCode::BAD_REQUEST
             }
-            Self::NotFound | Self::DatabaseError(sqlx::Error::RowNotFound) => StatusCode::NOT_FOUND,
-            Self::DatabaseError(_) | Self::CompressionError(_) => StatusCode::INTERNAL_SERVER_ERROR,
-            Self::Biblizap(err) => biblizap_status(err),
-            Self::Serialization(err) => err.status_code(),
+            Self::NotFound => StatusCode::NOT_FOUND,
+            Self::ResearchApi(err) => err.status_code(),
+            Self::InternalError => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
 
     fn error_response(&self) -> HttpResponse {
-        match self {
-            Self::Biblizap(err) => biblizap_error_response(err),
-            Self::Serialization(err) => err.error_response(),
-            _ => sanitized_error_response(self.status_code(), self),
-        }
+        text_error_response(self.status_code(), self.to_string())
+    }
+}
+
+impl ResponseError for CorpusError {
+    fn status_code(&self) -> StatusCode {
+        CorpusApiError::from(self).status_code()
+    }
+
+    fn error_response(&self) -> HttpResponse {
+        CorpusApiError::from(self).error_response()
     }
 }
 
@@ -339,6 +376,12 @@ mod tests {
     async fn corpus_error_status_codes_and_sanitization() {
         use actix_web::{ResponseError, body::to_bytes, http::StatusCode};
 
+        use super::CorpusApiError;
+
+        assert_eq!(
+            CorpusApiError::from(&CorpusError::InvalidHash),
+            CorpusApiError::InvalidHash
+        );
         assert_eq!(
             CorpusError::InvalidHash.status_code(),
             StatusCode::BAD_REQUEST
@@ -354,6 +397,10 @@ mod tests {
         );
 
         let internal = CorpusError::CompressionError(std::io::Error::other("zlib secret"));
+        assert_eq!(
+            CorpusApiError::from(&internal),
+            CorpusApiError::InternalError
+        );
         assert_eq!(internal.status_code(), StatusCode::INTERNAL_SERVER_ERROR);
         assert_eq!(
             to_bytes(internal.error_response().into_body())
@@ -361,5 +408,6 @@ mod tests {
                 .unwrap(),
             "Internal server error"
         );
+        assert!(internal.to_string().contains("zlib secret"));
     }
 }

@@ -1,8 +1,6 @@
 use crate::common::{FormatQuery, epoch_ms, is_valid_id, serialized_response};
 use crate::corpus;
-use crate::error::{
-    SerializationError, biblizap_error_response, biblizap_status, sanitized_error_response,
-};
+use crate::error::{BiblizapApiError, SerializationError, text_error_response};
 use crate::geoip;
 use crate::tracking;
 
@@ -13,11 +11,11 @@ use serde::Deserialize;
 
 pub const MAX_IDS: usize = 100;
 
-/// Public-facing error type for `POST /api`.
+/// Rich internal error type for `POST /api` (logged on the server, projected to [`SnowballApiError`] for clients).
 #[derive(Debug, thiserror::Error)]
 pub enum SnowballError {
     #[error("Invalid request: {0}")]
-    InvalidRequest(String),
+    InvalidRequest(#[from] serde_json::Error),
     #[error(transparent)]
     Biblizap(#[from] biblizap_rs::Error),
     #[error(transparent)]
@@ -32,29 +30,64 @@ pub enum SnowballError {
     NoValidIds,
 }
 
-impl ResponseError for SnowballError {
+/// Client-safe projection of [`SnowballError`] returned over HTTP.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum SnowballApiError {
+    #[error("Invalid search parameters")]
+    InvalidParameters,
+    #[error("Invalid identifier format: '{0}' is neither a valid DOI nor PMID")]
+    InvalidIdFormat(String),
+    #[error("Too many identifiers: maximum {MAX_IDS} allowed, got {0}")]
+    TooManyIds(usize),
+    #[error("No valid identifiers provided")]
+    NoValidIds,
+    #[error(transparent)]
+    Corpus(#[from] corpus::CorpusApiError),
+    #[error(transparent)]
+    ResearchApi(#[from] BiblizapApiError),
+    #[error("Internal server error")]
+    InternalError,
+}
+
+impl From<&SnowballError> for SnowballApiError {
+    fn from(error: &SnowballError) -> Self {
+        match error {
+            SnowballError::InvalidRequest(_) => Self::InvalidParameters,
+            SnowballError::InvalidIdFormat(id) => Self::InvalidIdFormat(id.clone()),
+            SnowballError::TooManyIds(count) => Self::TooManyIds(*count),
+            SnowballError::NoValidIds => Self::NoValidIds,
+            SnowballError::Corpus(err) => Self::Corpus(corpus::CorpusApiError::from(err)),
+            SnowballError::Biblizap(err) => Self::ResearchApi(BiblizapApiError::from(err)),
+            SnowballError::Serialization(_) => Self::InternalError,
+        }
+    }
+}
+
+impl ResponseError for SnowballApiError {
     fn status_code(&self) -> StatusCode {
         match self {
-            Self::InvalidRequest(_)
+            Self::InvalidParameters
             | Self::InvalidIdFormat(_)
             | Self::TooManyIds(_)
             | Self::NoValidIds => StatusCode::BAD_REQUEST,
-            Self::Biblizap(err) => biblizap_status(err),
             Self::Corpus(err) => err.status_code(),
-            Self::Serialization(err) => err.status_code(),
+            Self::ResearchApi(err) => err.status_code(),
+            Self::InternalError => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
 
     fn error_response(&self) -> HttpResponse {
-        match self {
-            Self::InvalidRequest(_) => {
-                crate::error::text_error_response(self.status_code(), "Invalid search parameters")
-            }
-            Self::Biblizap(err) => biblizap_error_response(err),
-            Self::Corpus(err) => err.error_response(),
-            Self::Serialization(err) => err.error_response(),
-            _ => sanitized_error_response(self.status_code(), self),
-        }
+        text_error_response(self.status_code(), self.to_string())
+    }
+}
+
+impl ResponseError for SnowballError {
+    fn status_code(&self) -> StatusCode {
+        SnowballApiError::from(self).status_code()
+    }
+
+    fn error_response(&self) -> HttpResponse {
+        SnowballApiError::from(self).error_response()
     }
 }
 
@@ -78,8 +111,7 @@ async fn handle_request(
     cache_backend: &PostgresBackend,
     database_pool: &sqlx::PgPool,
 ) -> Result<Vec<biblizap_rs::Article>, SnowballError> {
-    let parameters = serde_json::from_str::<SnowballParameters>(req_body)
-        .map_err(|err| SnowballError::InvalidRequest(err.to_string()))?;
+    let parameters = serde_json::from_str::<SnowballParameters>(req_body)?;
     log::info!("Received request: {:?}", parameters);
 
     // Server-side validation: enforce the seed limit independently of the frontend.
@@ -188,7 +220,7 @@ pub async fn snowball_request(
 mod tests {
     use actix_web::{ResponseError, body::to_bytes, http::StatusCode};
 
-    use super::{SnowballError, SnowballParameters};
+    use super::{SnowballApiError, SnowballError, SnowballParameters};
     use crate::corpus::CorpusError;
 
     #[test]
@@ -204,7 +236,12 @@ mod tests {
 
     #[actix_web::test]
     async fn snowball_error_maps_validation_and_delegates_domain_errors() {
-        let invalid_req = SnowballError::InvalidRequest("missing field `depth`".to_string());
+        let json_err = serde_json::from_str::<SnowballParameters>("{}").unwrap_err();
+        let invalid_req = SnowballError::from(json_err);
+        assert_eq!(
+            SnowballApiError::from(&invalid_req),
+            SnowballApiError::InvalidParameters
+        );
         assert_eq!(invalid_req.status_code(), StatusCode::BAD_REQUEST);
         assert_eq!(
             to_bytes(invalid_req.error_response().into_body())
@@ -212,7 +249,7 @@ mod tests {
                 .unwrap(),
             "Invalid search parameters"
         );
-        assert!(invalid_req.to_string().contains("depth"));
+        assert!(invalid_req.to_string().contains("missing field"));
 
         for err in [
             SnowballError::InvalidIdFormat("oops".to_string()),

@@ -2,11 +2,11 @@ use std::collections::BTreeMap;
 
 use crate::AppConfig;
 use crate::common::{ResponseFormat, serialized_response};
-use crate::error::{SerializationError, sanitized_error_response};
+use crate::error::{SerializationError, text_error_response};
 use crate::geoip::CountryCode;
 use actix_web::{HttpResponse, ResponseError, http::StatusCode, web};
 
-/// Public-facing error type for `POST /api/usage_info/`.
+/// Rich internal error type for `POST /api/usage_info/`.
 #[derive(Debug, thiserror::Error)]
 pub enum UsageError {
     #[error("Database error: {0}")]
@@ -15,19 +15,36 @@ pub enum UsageError {
     Serialization(#[from] SerializationError),
 }
 
-impl ResponseError for UsageError {
+/// Client-safe projection of [`UsageError`] returned over HTTP.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum UsageApiError {
+    #[error("Internal server error")]
+    InternalError,
+}
+
+impl From<&UsageError> for UsageApiError {
+    fn from(_: &UsageError) -> Self {
+        Self::InternalError
+    }
+}
+
+impl ResponseError for UsageApiError {
     fn status_code(&self) -> StatusCode {
-        match self {
-            Self::Database(_) => StatusCode::INTERNAL_SERVER_ERROR,
-            Self::Serialization(err) => err.status_code(),
-        }
+        StatusCode::INTERNAL_SERVER_ERROR
     }
 
     fn error_response(&self) -> HttpResponse {
-        match self {
-            Self::Database(_) => sanitized_error_response(self.status_code(), self),
-            Self::Serialization(err) => err.error_response(),
-        }
+        text_error_response(self.status_code(), self.to_string())
+    }
+}
+
+impl ResponseError for UsageError {
+    fn status_code(&self) -> StatusCode {
+        UsageApiError::from(self).status_code()
+    }
+
+    fn error_response(&self) -> HttpResponse {
+        UsageApiError::from(self).error_response()
     }
 }
 
@@ -155,10 +172,11 @@ mod tests {
     async fn usage_error_sanitizes_internal_details() {
         use actix_web::{ResponseError, body::to_bytes, http::StatusCode};
 
-        use super::UsageError;
+        use super::{UsageApiError, UsageError};
         use crate::error::SerializationError;
 
         let db_err = UsageError::from(sqlx::Error::RowNotFound);
+        assert_eq!(UsageApiError::from(&db_err), UsageApiError::InternalError);
         assert_eq!(db_err.status_code(), StatusCode::INTERNAL_SERVER_ERROR);
         assert_eq!(
             to_bytes(db_err.error_response().into_body()).await.unwrap(),
@@ -166,6 +184,7 @@ mod tests {
         );
 
         let ser_err = UsageError::from(SerializationError("secret".to_string()));
+        assert_eq!(UsageApiError::from(&ser_err), UsageApiError::InternalError);
         assert_eq!(ser_err.status_code(), StatusCode::INTERNAL_SERVER_ERROR);
         assert_eq!(
             to_bytes(ser_err.error_response().into_body())
