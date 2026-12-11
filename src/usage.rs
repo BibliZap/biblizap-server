@@ -2,8 +2,34 @@ use std::collections::BTreeMap;
 
 use crate::AppConfig;
 use crate::common::{ResponseFormat, serialized_response};
+use crate::error::{SerializationError, sanitized_error_response};
 use crate::geoip::CountryCode;
-use actix_web::{HttpResponse, Responder, web};
+use actix_web::{HttpResponse, ResponseError, http::StatusCode, web};
+
+/// Public-facing error type for `POST /api/usage_info/`.
+#[derive(Debug, thiserror::Error)]
+pub enum UsageError {
+    #[error("Database error: {0}")]
+    Database(#[from] sqlx::Error),
+    #[error(transparent)]
+    Serialization(#[from] SerializationError),
+}
+
+impl ResponseError for UsageError {
+    fn status_code(&self) -> StatusCode {
+        match self {
+            Self::Database(_) => StatusCode::INTERNAL_SERVER_ERROR,
+            Self::Serialization(err) => err.status_code(),
+        }
+    }
+
+    fn error_response(&self) -> HttpResponse {
+        match self {
+            Self::Database(_) => sanitized_error_response(self.status_code(), self),
+            Self::Serialization(err) => err.error_response(),
+        }
+    }
+}
 
 pub type DailyCountryCounts = BTreeMap<Option<CountryCode>, i64>;
 pub type UsageByDay = BTreeMap<i32, DailyCountryCounts>;
@@ -37,25 +63,11 @@ pub async fn db_get_daily_usage(pool: &sqlx::PgPool) -> Result<UsageByDay, sqlx:
     Ok(usage_map)
 }
 
-pub async fn usage_info_request(config: web::Data<AppConfig>) -> impl Responder {
-    let usage_info = match db_get_daily_usage(&config.database_pool).await {
-        Ok(usage_info) => usage_info,
-        Err(error) => {
-            log::error!("Usage info request failed: {error:?}");
-            return HttpResponse::InternalServerError().body(format!("Error: {error}"));
-        }
-    };
-
-    match serialized_response(&usage_info, ResponseFormat::Postcard) {
-        Ok(response) => {
-            log::info!("Usage info request completed successfully");
-            response
-        }
-        Err(error) => {
-            log::error!("Usage info serialization failed: {error:?}");
-            HttpResponse::from_error(error)
-        }
-    }
+pub async fn usage_info_request(config: web::Data<AppConfig>) -> Result<HttpResponse, UsageError> {
+    let usage_info = db_get_daily_usage(&config.database_pool).await?;
+    let response = serialized_response(&usage_info, ResponseFormat::Postcard)?;
+    log::info!("Usage info request completed successfully");
+    Ok(response)
 }
 
 #[cfg(test)]
@@ -137,5 +149,29 @@ mod tests {
         );
 
         Ok(())
+    }
+
+    #[actix_web::test]
+    async fn usage_error_sanitizes_internal_details() {
+        use actix_web::{ResponseError, body::to_bytes, http::StatusCode};
+
+        use super::UsageError;
+        use crate::error::SerializationError;
+
+        let db_err = UsageError::from(sqlx::Error::RowNotFound);
+        assert_eq!(db_err.status_code(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(
+            to_bytes(db_err.error_response().into_body()).await.unwrap(),
+            "Internal server error"
+        );
+
+        let ser_err = UsageError::from(SerializationError("secret".to_string()));
+        assert_eq!(ser_err.status_code(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(
+            to_bytes(ser_err.error_response().into_body())
+                .await
+                .unwrap(),
+            "Internal server error"
+        );
     }
 }

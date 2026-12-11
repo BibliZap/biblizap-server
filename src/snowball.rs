@@ -1,14 +1,62 @@
-use crate::common::*;
+use crate::common::{FormatQuery, epoch_ms, is_valid_id, serialized_response};
 use crate::corpus;
+use crate::error::{
+    SerializationError, biblizap_error_response, biblizap_status, sanitized_error_response,
+};
 use crate::geoip;
 use crate::tracking;
 
-use super::{AppConfig, Error};
-use actix_web::{HttpRequest, HttpResponse, Responder, web};
+use super::AppConfig;
+use actix_web::{HttpRequest, HttpResponse, ResponseError, http::StatusCode, web};
 use biblizap_rs::{SearchFor, lens::cache::postgres::PostgresBackend};
 use serde::Deserialize;
 
 pub const MAX_IDS: usize = 100;
+
+/// Public-facing error type for `POST /api`.
+#[derive(Debug, thiserror::Error)]
+pub enum SnowballError {
+    #[error("Invalid request: {0}")]
+    InvalidRequest(String),
+    #[error(transparent)]
+    Biblizap(#[from] biblizap_rs::Error),
+    #[error(transparent)]
+    Corpus(#[from] corpus::CorpusError),
+    #[error(transparent)]
+    Serialization(#[from] SerializationError),
+    #[error("Invalid identifier format: '{0}' is neither a valid DOI nor PMID")]
+    InvalidIdFormat(String),
+    #[error("Too many identifiers: maximum {MAX_IDS} allowed, got {0}")]
+    TooManyIds(usize),
+    #[error("No valid identifiers provided")]
+    NoValidIds,
+}
+
+impl ResponseError for SnowballError {
+    fn status_code(&self) -> StatusCode {
+        match self {
+            Self::InvalidRequest(_)
+            | Self::InvalidIdFormat(_)
+            | Self::TooManyIds(_)
+            | Self::NoValidIds => StatusCode::BAD_REQUEST,
+            Self::Biblizap(err) => biblizap_status(err),
+            Self::Corpus(err) => err.status_code(),
+            Self::Serialization(err) => err.status_code(),
+        }
+    }
+
+    fn error_response(&self) -> HttpResponse {
+        match self {
+            Self::InvalidRequest(_) => {
+                crate::error::text_error_response(self.status_code(), "Invalid search parameters")
+            }
+            Self::Biblizap(err) => biblizap_error_response(err),
+            Self::Corpus(err) => err.error_response(),
+            Self::Serialization(err) => err.error_response(),
+            _ => sanitized_error_response(self.status_code(), self),
+        }
+    }
+}
 
 /// Parameters received from the frontend for the snowball search.
 #[derive(Debug, Deserialize)]
@@ -29,24 +77,25 @@ async fn handle_request(
     lens_api_key: &str,
     cache_backend: &PostgresBackend,
     database_pool: &sqlx::PgPool,
-) -> Result<Vec<biblizap_rs::Article>, Error> {
-    let parameters = serde_json::from_str::<SnowballParameters>(req_body)?;
+) -> Result<Vec<biblizap_rs::Article>, SnowballError> {
+    let parameters = serde_json::from_str::<SnowballParameters>(req_body)
+        .map_err(|err| SnowballError::InvalidRequest(err.to_string()))?;
     log::info!("Received request: {:?}", parameters);
 
     // Server-side validation: enforce the seed limit independently of the frontend.
     if parameters.input_id_list.len() > MAX_IDS {
-        return Err(Error::TooManyIds(parameters.input_id_list.len()));
+        return Err(SnowballError::TooManyIds(parameters.input_id_list.len()));
     }
 
     // Server-side validation: ensure at least one ID
     if parameters.input_id_list.is_empty() {
-        return Err(Error::NoValidIds);
+        return Err(SnowballError::NoValidIds);
     }
 
     // Server-side validation: check each ID is valid DOI or PMID
     for id in &parameters.input_id_list {
         if !is_valid_id(id) {
-            return Err(Error::InvalidIdFormat(id.clone()));
+            return Err(SnowballError::InvalidIdFormat(id.clone()));
         }
     }
     let excluded_dois =
@@ -78,23 +127,28 @@ pub async fn snowball_request(
     query: web::Query<FormatQuery>,
     req_body: String,
     config: web::Data<AppConfig>,
-) -> impl Responder {
+) -> Result<HttpResponse, SnowballError> {
     let request_started_ms = epoch_ms();
     let request_inputs = serde_json::from_str::<serde_json::Value>(&req_body).ok();
-    let snowball = handle_request(
-        &req_body,
-        &config.lens_api_key,
-        &config.cache_backend,
-        &config.database_pool,
-    )
+    let result: Result<(usize, HttpResponse), SnowballError> = async {
+        let articles = handle_request(
+            &req_body,
+            &config.lens_api_key,
+            &config.cache_backend,
+            &config.database_pool,
+        )
+        .await?;
+        let article_count = articles.len();
+        let response = serialized_response(&articles, query.format)?;
+        Ok((article_count, response))
+    }
     .await;
     let request_completed_ms = epoch_ms();
 
     let pool = config.database_pool.clone();
 
-    match snowball {
-        Ok(articles) => {
-            let article_count = articles.len();
+    match result {
+        Ok((article_count, response)) => {
             let country_code = match geoip::request_country(&req) {
                 Ok(code) => code,
                 Err(error) => {
@@ -106,52 +160,36 @@ pub async fn snowball_request(
                 article_count,
                 request_started_ms,
                 request_completed_ms,
-                request_inputs.clone(),
+                request_inputs,
                 country_code,
                 pool,
             );
-
-            match serialized_response(&articles, query.format) {
-                Ok(response) => {
-                    log::info!(
-                        "Request completed successfully ({article_count} articles, {:?})",
-                        query.format
-                    );
-                    response
-                }
-                Err(error) => HttpResponse::from_error(error),
-            }
+            log::info!(
+                "Request completed successfully ({article_count} articles, {:?})",
+                query.format
+            );
+            Ok(response)
         }
         Err(error) => {
             log::error!("Request failed: {error:?}");
-
-            let error_msg = error.to_string();
             tracking::log_search_error(
-                error_msg,
+                error.to_string(),
                 request_started_ms,
                 request_completed_ms,
-                request_inputs.clone(),
+                request_inputs,
                 pool,
             );
-
-            // Return 400 Bad Request for validation errors, 500 for others
-            match error {
-                Error::InvalidIdFormat(_)
-                | Error::TooManyIds(_)
-                | Error::NoValidIds
-                | Error::CorpusError(corpus::CorpusError::InvalidExclusionHash)
-                | Error::CorpusError(corpus::CorpusError::ExclusionCorpusNotFound) => {
-                    HttpResponse::BadRequest().body(format!("{error}"))
-                }
-                _ => HttpResponse::InternalServerError().body(format!("{error}")),
-            }
+            Err(error)
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::SnowballParameters;
+    use actix_web::{ResponseError, body::to_bytes, http::StatusCode};
+
+    use super::{SnowballError, SnowballParameters};
+    use crate::corpus::CorpusError;
 
     #[test]
     fn exclusion_hashes_are_optional_in_api_requests() {
@@ -162,5 +200,32 @@ mod tests {
         let with_hashes = r#"{"output_max_size":"100","depth":2,"input_id_list":["10.1234/example"],"search_for":"Both","exclude_corpus_hashes":["abc","def"]}"#;
         let request: SnowballParameters = serde_json::from_str(with_hashes).unwrap();
         assert_eq!(request.exclude_corpus_hashes, ["abc", "def"]);
+    }
+
+    #[actix_web::test]
+    async fn snowball_error_maps_validation_and_delegates_domain_errors() {
+        let invalid_req = SnowballError::InvalidRequest("missing field `depth`".to_string());
+        assert_eq!(invalid_req.status_code(), StatusCode::BAD_REQUEST);
+        assert_eq!(
+            to_bytes(invalid_req.error_response().into_body())
+                .await
+                .unwrap(),
+            "Invalid search parameters"
+        );
+        assert!(invalid_req.to_string().contains("depth"));
+
+        for err in [
+            SnowballError::InvalidIdFormat("oops".to_string()),
+            SnowballError::TooManyIds(101),
+            SnowballError::NoValidIds,
+            SnowballError::from(CorpusError::InvalidExclusionHash),
+            SnowballError::from(CorpusError::ExclusionCorpusNotFound),
+        ] {
+            assert_eq!(err.status_code(), StatusCode::BAD_REQUEST);
+            assert_eq!(
+                to_bytes(err.error_response().into_body()).await.unwrap(),
+                err.to_string()
+            );
+        }
     }
 }

@@ -48,7 +48,6 @@ pub fn sanitized_error_response(status: StatusCode, display: &dyn fmt::Display) 
     text_error_response(status, message)
 }
 
-#[cfg_attr(not(test), allow(dead_code))] // Wired into SnowballError & CorpusError in Step 2.
 pub fn biblizap_status(error: &biblizap_rs::Error) -> StatusCode {
     match error {
         biblizap_rs::Error::LensError(lens_err) => match lens_err {
@@ -65,16 +64,15 @@ pub fn biblizap_status(error: &biblizap_rs::Error) -> StatusCode {
     }
 }
 
-#[cfg_attr(not(test), allow(dead_code))] // Wired into SnowballError & CorpusError in Step 2.
 pub fn biblizap_error_response(error: &biblizap_rs::Error) -> HttpResponse {
     let status = biblizap_status(error);
     match error {
         biblizap_rs::Error::LensError(
-            LensError::NoValidIdsInInputList
-            | LensError::LensIDError(_)
-            | LensError::NoArticlesFound
-            | LensError::LensApi(_),
+            LensError::NoValidIdsInInputList | LensError::NoArticlesFound,
         ) => text_error_response(status, error.to_string()),
+        biblizap_rs::Error::LensError(LensError::LensIDError(_)) => {
+            text_error_response(status, "Invalid identifier")
+        }
         _ => sanitized_error_response(status, error),
     }
 }
@@ -132,11 +130,24 @@ mod tests {
             message: "secret key mismatch".to_string(),
         }));
         assert_eq!(biblizap_status(&lens_api), StatusCode::BAD_GATEWAY);
-        let lens_body = to_bytes(biblizap_error_response(&lens_api).into_body())
-            .await
-            .unwrap();
-        assert!(!String::from_utf8_lossy(&lens_body).contains("secret key mismatch"));
-        assert!(String::from_utf8_lossy(&lens_body).contains("status 401"));
+        assert_eq!(
+            to_bytes(biblizap_error_response(&lens_api).into_body())
+                .await
+                .unwrap(),
+            "Upstream service unavailable"
+        );
+        assert!(lens_api.to_string().contains("401"));
+
+        let lens_id = biblizap_rs::Error::from(LensError::LensIDError(
+            biblizap_rs::lens::lensid::LensIdError::Not19Characters,
+        ));
+        assert_eq!(biblizap_status(&lens_id), StatusCode::BAD_REQUEST);
+        assert_eq!(
+            to_bytes(biblizap_error_response(&lens_id).into_body())
+                .await
+                .unwrap(),
+            "Invalid identifier"
+        );
 
         let sql_err = biblizap_rs::Error::from(LensError::SqlxError(sqlx::Error::RowNotFound));
         assert_eq!(biblizap_status(&sql_err), StatusCode::INTERNAL_SERVER_ERROR);

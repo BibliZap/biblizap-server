@@ -5,7 +5,6 @@ use config as conf;
 use serde::Deserialize;
 use std::env;
 use std::path::PathBuf;
-use thiserror::Error;
 
 mod common;
 mod corpus;
@@ -18,7 +17,7 @@ mod tracking;
 mod upload_limit;
 mod usage;
 
-use snowball::*;
+use snowball::snowball_request;
 
 // Includes the generated code for static files (frontend build).
 include!(concat!(env!("OUT_DIR"), "/generated.rs"));
@@ -40,23 +39,6 @@ struct FileConfig {
     openalex_dump_path: Option<PathBuf>,
     bind_address: Option<String>,
     port: Option<u16>,
-}
-
-/// Custom error type for the server.
-#[derive(Error, Debug)]
-pub enum Error {
-    #[error(transparent)]
-    Biblizap(#[from] biblizap_rs::Error),
-    #[error(transparent)]
-    JsonError(#[from] serde_json::Error),
-    #[error(transparent)]
-    CorpusError(#[from] corpus::CorpusError),
-    #[error("Invalid identifier format: '{0}' is neither a valid DOI nor PMID")]
-    InvalidIdFormat(String),
-    #[error("Too many identifiers: maximum {MAX_IDS} allowed, got {0}")]
-    TooManyIds(usize),
-    #[error("No valid identifiers provided")]
-    NoValidIds,
 }
 
 /// Main function to start the Actix-web server.

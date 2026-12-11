@@ -1,85 +1,73 @@
 use std::collections::{BTreeSet, HashSet};
 
-use actix_web::{HttpResponse, Responder, web};
+use actix_web::{HttpResponse, ResponseError, http::StatusCode, web};
 
 use crate::AppConfig;
 use crate::common::{FormatQuery, serialized_response};
+use crate::error::{
+    SerializationError, biblizap_error_response, biblizap_status, sanitized_error_response,
+};
 
-pub async fn upload_corpus(req_body: String, config: web::Data<AppConfig>) -> impl Responder {
+fn decode_hash_hex(raw: &str) -> Result<[u8; 32], CorpusError> {
+    hex::decode(raw)
+        .ok()
+        .and_then(|bytes| bytes.try_into().ok())
+        .ok_or(CorpusError::InvalidHash)
+}
+
+async fn load_corpus_by_hex(pool: &sqlx::PgPool, hash_hex: &str) -> Result<Corpus, CorpusError> {
+    let hash_bytes = decode_hash_hex(hash_hex)?;
+    Corpus::load_from_database(pool, &hash_bytes)
+        .await
+        .map_err(|err| match err {
+            CorpusError::DatabaseError(sqlx::Error::RowNotFound) => CorpusError::NotFound,
+            other => other,
+        })
+}
+
+pub async fn upload_corpus(
+    req_body: String,
+    config: web::Data<AppConfig>,
+) -> Result<HttpResponse, CorpusError> {
     let corpus = Corpus::from_flat_string(&req_body);
-    let hash = corpus.save_to_database(&config.database_pool).await;
-    match hash {
-        Ok(hash) => HttpResponse::Ok().body(hex::encode(hash)),
-        Err(e) => HttpResponse::InternalServerError().body(format!("Failed to save corpus: {e}")),
-    }
+    let hash = corpus.save_to_database(&config.database_pool).await?;
+    Ok(HttpResponse::Ok().body(hex::encode(hash)))
 }
 
 pub async fn download_corpus(
     path: web::Path<String>,
     config: web::Data<AppConfig>,
-) -> impl Responder {
-    let hash_bytes = match hex::decode(path.as_str()) {
-        Ok(bytes) if bytes.len() == 32 => {
-            let mut hash_array = [0u8; 32];
-            hash_array.copy_from_slice(&bytes);
-            hash_array
-        }
-        _ => return HttpResponse::BadRequest().body("Invalid hash format"),
-    };
-
-    match Corpus::load_from_database(&config.database_pool, &hash_bytes).await {
-        Ok(corpus) => HttpResponse::Ok().body(corpus.to_flat_string()),
-        Err(CorpusError::DatabaseError(sqlx::Error::RowNotFound)) => {
-            HttpResponse::NotFound().body("Corpus not found")
-        }
-        Err(e) => HttpResponse::InternalServerError().body(format!("Failed to load corpus: {e}")),
-    }
+) -> Result<HttpResponse, CorpusError> {
+    let corpus = load_corpus_by_hex(&config.database_pool, path.as_str()).await?;
+    Ok(HttpResponse::Ok().body(corpus.to_flat_string()))
 }
 
 pub async fn enrich_corpus(
     path: web::Path<String>,
     query: web::Query<FormatQuery>,
     config: web::Data<AppConfig>,
-) -> impl Responder {
-    let hash_bytes = match hex::decode(path.as_str()) {
-        Ok(bytes) if bytes.len() == 32 => {
-            let mut hash_array = [0u8; 32];
-            hash_array.copy_from_slice(&bytes);
-            hash_array
-        }
-        _ => return HttpResponse::BadRequest().body("Invalid hash format"),
-    };
-
-    let corpus = match Corpus::load_from_database(&config.database_pool, &hash_bytes).await {
-        Ok(c) => c,
-        Err(CorpusError::DatabaseError(sqlx::Error::RowNotFound)) => {
-            return HttpResponse::NotFound().body("Corpus not found");
-        }
-        Err(e) => {
-            return HttpResponse::InternalServerError().body(format!("Failed to load corpus: {e}"));
-        }
-    };
-
+) -> Result<HttpResponse, CorpusError> {
+    let corpus = load_corpus_by_hex(&config.database_pool, path.as_str()).await?;
     let id_strings: Vec<String> = corpus.into();
-    let doi_strs: Vec<&str> = id_strings.iter().map(|s| s.as_str()).collect();
+    let doi_strs: Vec<&str> = id_strings.iter().map(String::as_str).collect();
 
-    match biblizap_rs::enrich_by_raw_ids(
+    let articles = biblizap_rs::enrich_by_raw_ids(
         &doi_strs,
         &config.lens_api_key,
         None,
         Some(&config.cache_backend),
     )
-    .await
-    {
-        Ok(articles) => {
-            serialized_response(&articles, query.format).unwrap_or_else(HttpResponse::from_error)
-        }
-        Err(e) => HttpResponse::InternalServerError().body(format!("Failed to enrich corpus: {e}")),
-    }
+    .await?;
+
+    Ok(serialized_response(&articles, query.format)?)
 }
 
 #[derive(Debug, thiserror::Error)]
 pub enum CorpusError {
+    #[error("Invalid hash format")]
+    InvalidHash,
+    #[error("Corpus not found")]
+    NotFound,
     #[error("Database error: {0}")]
     DatabaseError(#[from] sqlx::Error),
     #[error("Compression error: {0}")]
@@ -88,6 +76,32 @@ pub enum CorpusError {
     InvalidExclusionHash,
     #[error("Exclusion corpus not found")]
     ExclusionCorpusNotFound,
+    #[error(transparent)]
+    Biblizap(#[from] biblizap_rs::Error),
+    #[error(transparent)]
+    Serialization(#[from] SerializationError),
+}
+
+impl ResponseError for CorpusError {
+    fn status_code(&self) -> StatusCode {
+        match self {
+            Self::InvalidHash | Self::InvalidExclusionHash | Self::ExclusionCorpusNotFound => {
+                StatusCode::BAD_REQUEST
+            }
+            Self::NotFound | Self::DatabaseError(sqlx::Error::RowNotFound) => StatusCode::NOT_FOUND,
+            Self::DatabaseError(_) | Self::CompressionError(_) => StatusCode::INTERNAL_SERVER_ERROR,
+            Self::Biblizap(err) => biblizap_status(err),
+            Self::Serialization(err) => err.status_code(),
+        }
+    }
+
+    fn error_response(&self) -> HttpResponse {
+        match self {
+            Self::Biblizap(err) => biblizap_error_response(err),
+            Self::Serialization(err) => err.error_response(),
+            _ => sanitized_error_response(self.status_code(), self),
+        }
+    }
 }
 
 /// Loads the DOI identifiers stored in exclusion corpora. The search result
@@ -98,10 +112,7 @@ pub async fn load_excluded_dois(
 ) -> Result<HashSet<String>, CorpusError> {
     let mut excluded = HashSet::new();
     for hash_hex in hashes {
-        let hash: [u8; 32] = hex::decode(hash_hex)
-            .ok()
-            .and_then(|bytes| bytes.try_into().ok())
-            .ok_or(CorpusError::InvalidExclusionHash)?;
+        let hash = decode_hash_hex(hash_hex).map_err(|_| CorpusError::InvalidExclusionHash)?;
         let corpus = match Corpus::load_from_database(pool, &hash).await {
             Ok(corpus) => corpus,
             Err(CorpusError::DatabaseError(sqlx::Error::RowNotFound)) => {
@@ -322,5 +333,33 @@ mod tests {
         let loaded = Corpus::load_from_database(&pool, &hash).await?;
         assert_eq!(original.sha256(), loaded.sha256());
         Ok(())
+    }
+
+    #[actix_web::test]
+    async fn corpus_error_status_codes_and_sanitization() {
+        use actix_web::{ResponseError, body::to_bytes, http::StatusCode};
+
+        assert_eq!(
+            CorpusError::InvalidHash.status_code(),
+            StatusCode::BAD_REQUEST
+        );
+        assert_eq!(CorpusError::NotFound.status_code(), StatusCode::NOT_FOUND);
+        assert_eq!(
+            CorpusError::InvalidExclusionHash.status_code(),
+            StatusCode::BAD_REQUEST
+        );
+        assert_eq!(
+            CorpusError::ExclusionCorpusNotFound.status_code(),
+            StatusCode::BAD_REQUEST
+        );
+
+        let internal = CorpusError::CompressionError(std::io::Error::other("zlib secret"));
+        assert_eq!(internal.status_code(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(
+            to_bytes(internal.error_response().into_body())
+                .await
+                .unwrap(),
+            "Internal server error"
+        );
     }
 }
