@@ -48,12 +48,12 @@ struct FileConfig {
 async fn main() -> std::io::Result<()> {
     let args = Args::parse();
 
-    // Initialize logging: prefer RUST_LOG if set, otherwise use the CLI-provided log level.
-    let mut logger_builder = env_logger::Builder::from_env(env_logger::Env::default());
-    if std::env::var_os("RUST_LOG").is_none() {
-        logger_builder.filter_level(args.log_level);
-    }
-    logger_builder.init();
+    // Initialize logging: prefer RUST_LOG if set, otherwise fall back to the CLI log level.
+    // `tracing-subscriber` bridges `log` records from dependencies via `tracing-log`.
+    let env_filter = tracing_subscriber::EnvFilter::builder()
+        .with_default_directive(args.log_level.into())
+        .from_env_lossy();
+    tracing_subscriber::fmt().with_env_filter(env_filter).init();
 
     // Load configuration files (defaults < config file < env < CLI)
     // Precedence (highest -> lowest): ./biblizap.toml  >  $XDG_CONFIG_HOME/biblizap/biblizap.toml  >  /etc/biblizap/biblizap.toml
@@ -84,12 +84,12 @@ async fn main() -> std::io::Result<()> {
         )
         .build()
         .unwrap_or_else(|error| {
-            log::error!("Unable to load configuration: {error}");
+            tracing::error!("Unable to load configuration: {error}");
             std::process::exit(1);
         });
 
     let file_cfg: FileConfig = settings.try_deserialize().unwrap_or_else(|error| {
-        log::error!("Invalid configuration: {error}");
+        tracing::error!("Invalid configuration: {error}");
         std::process::exit(1);
     });
 
@@ -113,7 +113,7 @@ async fn main() -> std::io::Result<()> {
         .or(file_cfg.lens_api_key)
         .or_else(|| env::var("BIBLIZAP_LENS_API_KEY").ok())
         .unwrap_or_else(|| {
-            log::error!(
+            tracing::error!(
                 "Lens API key is required via CLI, config file, or BIBLIZAP_LENS_API_KEY env"
             );
             std::process::exit(1);
@@ -125,7 +125,7 @@ async fn main() -> std::io::Result<()> {
         .or(file_cfg.cache_backend_url)
         .or_else(|| env::var("BIBLIZAP_CACHE_BACKEND_URL").ok())
         .unwrap_or_else(|| {
-            log::error!(
+            tracing::error!(
                 "Cache backend URL is required via CLI, config file, or BIBLIZAP_CACHE_BACKEND_URL env"
             );
             std::process::exit(1);
@@ -142,7 +142,7 @@ async fn main() -> std::io::Result<()> {
         });
 
     if let Some(path) = &openalex_dump_path {
-        log::info!("Configured OpenAlex dump path: {}", path.display());
+        tracing::info!("Configured OpenAlex dump path: {}", path.display());
     }
 
     // For heavy IO workload with 4 workers per CPU
@@ -155,11 +155,11 @@ async fn main() -> std::io::Result<()> {
         .connect(&cache_backend_url)
         .await
         .unwrap_or_else(|e| {
-            log::error!("Unable to connect to the cache database: {}", e);
+            tracing::error!("Unable to connect to the cache database: {e}");
             std::process::exit(1);
         });
 
-    log::info!(
+    tracing::info!(
         "Connected to cache database with {} max connections",
         worker_count
     );
@@ -169,7 +169,7 @@ async fn main() -> std::io::Result<()> {
     let cache_backend = biblizap_rs::lens::cache::postgres::PostgresBackend::from_pool(cache_pool)
         .await
         .unwrap_or_else(|e| {
-            log::error!("Unable to initialize cache backend: {}", e);
+            tracing::error!("Unable to initialize cache backend: {e}");
             std::process::exit(1);
         });
 
@@ -177,7 +177,7 @@ async fn main() -> std::io::Result<()> {
         .database_url
         .or_else(|| env::var("DATABASE_URL").ok())
         .unwrap_or_else(|| {
-            log::error!(
+            tracing::error!(
                 "Tracking database URL is required via database_url, BIBLIZAP_DATABASE_URL, or legacy DATABASE_URL"
             );
             std::process::exit(1);
@@ -189,14 +189,14 @@ async fn main() -> std::io::Result<()> {
         .connect(&tracking_database_url)
         .await
         .unwrap_or_else(|e| {
-            log::error!("Unable to connect to tracking database: {}", e);
+            tracing::error!("Unable to connect to tracking database: {e}");
             std::process::exit(1);
         });
 
-    log::info!("Connected to tracking database");
+    tracing::info!("Connected to tracking database");
 
     geoip::init();
-    log::info!("Initialized embedded GeoIP database");
+    tracing::info!("Initialized embedded GeoIP database");
 
     let config = web::Data::new(AppConfig {
         lens_api_key,
@@ -205,8 +205,8 @@ async fn main() -> std::io::Result<()> {
         database_pool,
     });
 
-    log::info!("Listening on http://{}:{}", bind_address, port);
-    log::info!(
+    tracing::info!("Listening on http://{}:{}", bind_address, port);
+    tracing::info!(
         "Running with {} workers (4x {} CPUs) for heavy IO workload",
         worker_count,
         num_cpus::get()
@@ -218,25 +218,30 @@ async fn main() -> std::io::Result<()> {
         App::new()
             .app_data(config.clone())
             .service(web::resource("/health").route(web::get().to(health::health)))
-            .service(web::resource("/api").route(web::post().to(snowball_request)))
             .service(
-                web::resource("/api/corpus/download/{hash_hex}")
-                    .route(web::get().to(corpus::download_corpus)),
-            )
-            .service(
-                web::resource("/api/corpus/upload")
-                    // The client uploads extracted identifiers, not the original RIS/NBIB file.
-                    .app_data(web::PayloadConfig::new(
-                        upload_limit::CORPUS_UPLOAD_LIMIT_MIB * 1024 * 1024,
-                    ))
-                    .route(web::post().to(corpus::upload_corpus)),
-            )
-            .service(
-                web::resource("/api/corpus/enrich/{hash_hex}")
-                    .route(web::get().to(corpus::enrich_corpus)),
-            )
-            .service(
-                web::resource("api/usage_info/").route(web::post().to(usage::usage_info_request)),
+                web::scope("/api")
+                    .wrap(actix_web::middleware::from_fn(tracking::api_boundary))
+                    .service(web::resource("").route(web::post().to(snowball_request)))
+                    .service(
+                        web::resource("/corpus/download/{hash_hex}")
+                            .route(web::get().to(corpus::download_corpus)),
+                    )
+                    .service(
+                        web::resource("/corpus/upload")
+                            // The client uploads extracted identifiers, not the original RIS/NBIB file.
+                            .app_data(web::PayloadConfig::new(
+                                upload_limit::CORPUS_UPLOAD_LIMIT_MIB * 1024 * 1024,
+                            ))
+                            .route(web::post().to(corpus::upload_corpus)),
+                    )
+                    .service(
+                        web::resource("/corpus/enrich/{hash_hex}")
+                            .route(web::get().to(corpus::enrich_corpus)),
+                    )
+                    .service(
+                        web::resource("/usage_info/")
+                            .route(web::post().to(usage::usage_info_request)),
+                    ),
             )
             // Catch all route to serve frontend static files, with fallback to index.html for SPA routing
             .default_service(ResourceFiles::new("/", generated).resolve_not_found_to_root())
@@ -305,8 +310,8 @@ struct Args {
     port: Option<u16>,
 
     /// Log level for the application
-    #[arg(short = 'L', long, default_value_t = log::LevelFilter::Info)]
-    log_level: log::LevelFilter,
+    #[arg(short = 'L', long, default_value_t = tracing_subscriber::filter::LevelFilter::INFO)]
+    log_level: tracing_subscriber::filter::LevelFilter,
 }
 
 #[cfg(test)]

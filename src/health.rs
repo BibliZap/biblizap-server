@@ -36,7 +36,7 @@ pub async fn health(config: web::Data<AppConfig>) -> impl Responder {
             .insert_header(("Cache-Control", "no-store"))
             .json(HealthResponse { status: "ok" }),
         Ok(Err((database, error))) => {
-            log::warn!("Health check failed for {database} database: {error}");
+            tracing::warn!("Health check failed for {database} database: {error}");
             HttpResponse::ServiceUnavailable()
                 .insert_header(("Cache-Control", "no-store"))
                 .json(HealthResponse {
@@ -44,7 +44,7 @@ pub async fn health(config: web::Data<AppConfig>) -> impl Responder {
                 })
         }
         Err(_) => {
-            log::warn!(
+            tracing::warn!(
                 "Health check timed out after {} seconds",
                 HEALTH_CHECK_TIMEOUT.as_secs()
             );

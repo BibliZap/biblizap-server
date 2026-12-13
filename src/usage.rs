@@ -83,7 +83,7 @@ pub async fn db_get_daily_usage(pool: &sqlx::PgPool) -> Result<UsageByDay, sqlx:
 pub async fn usage_info_request(config: web::Data<AppConfig>) -> Result<HttpResponse, UsageError> {
     let usage_info = db_get_daily_usage(&config.database_pool).await?;
     let response = serialized_response(&usage_info, ResponseFormat::Postcard)?;
-    log::info!("Usage info request completed successfully");
+    tracing::info!("Usage info request completed successfully");
     Ok(response)
 }
 

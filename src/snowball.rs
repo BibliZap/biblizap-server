@@ -5,7 +5,9 @@ use crate::geoip;
 use crate::tracking;
 
 use super::AppConfig;
-use actix_web::{HttpRequest, HttpResponse, ResponseError, http::StatusCode, web};
+use actix_web::{
+    HttpMessage as _, HttpRequest, HttpResponse, ResponseError, http::StatusCode, web,
+};
 use biblizap_rs::{SearchFor, lens::cache::postgres::PostgresBackend};
 use serde::Deserialize;
 
@@ -112,7 +114,7 @@ async fn handle_request(
     database_pool: &sqlx::PgPool,
 ) -> Result<Vec<biblizap_rs::Article>, SnowballError> {
     let parameters = serde_json::from_str::<SnowballParameters>(req_body)?;
-    log::info!("Received request: {:?}", parameters);
+    tracing::info!("Received request: {parameters:?}");
 
     // Server-side validation: enforce the seed limit independently of the frontend.
     if parameters.input_id_list.len() > MAX_IDS {
@@ -161,59 +163,46 @@ pub async fn snowball_request(
     config: web::Data<AppConfig>,
 ) -> Result<HttpResponse, SnowballError> {
     let request_started_ms = epoch_ms();
-    let request_inputs = serde_json::from_str::<serde_json::Value>(&req_body).ok();
-    let result: Result<(usize, HttpResponse), SnowballError> = async {
-        let articles = handle_request(
-            &req_body,
-            &config.lens_api_key,
-            &config.cache_backend,
-            &config.database_pool,
-        )
-        .await?;
-        let article_count = articles.len();
-        let response = serialized_response(&articles, query.format)?;
-        Ok((article_count, response))
+    if let Ok(request_inputs) = serde_json::from_str::<serde_json::Value>(&req_body) {
+        req.extensions_mut()
+            .insert(tracking::RequestInputs(request_inputs));
     }
-    .await;
+
+    let articles = handle_request(
+        &req_body,
+        &config.lens_api_key,
+        &config.cache_backend,
+        &config.database_pool,
+    )
+    .await?;
+    let article_count = articles.len();
+    let response = serialized_response(&articles, query.format)?;
     let request_completed_ms = epoch_ms();
 
-    let pool = config.database_pool.clone();
-
-    match result {
-        Ok((article_count, response)) => {
-            let country_code = match geoip::request_country(&req) {
-                Ok(code) => code,
-                Err(error) => {
-                    log::warn!("GeoIP lookup failed: {error}");
-                    None
-                }
-            };
-            tracking::log_search_success(
-                article_count,
-                request_started_ms,
-                request_completed_ms,
-                request_inputs,
-                country_code,
-                pool,
-            );
-            log::info!(
-                "Request completed successfully ({article_count} articles, {:?})",
-                query.format
-            );
-            Ok(response)
-        }
+    let country_code = match geoip::request_country(&req) {
+        Ok(code) => code,
         Err(error) => {
-            log::error!("Request failed: {error:?}");
-            tracking::log_search_error(
-                error.to_string(),
-                request_started_ms,
-                request_completed_ms,
-                request_inputs,
-                pool,
-            );
-            Err(error)
+            tracing::warn!("GeoIP lookup failed: {error}");
+            None
         }
-    }
+    };
+    let request_inputs = req
+        .extensions_mut()
+        .remove::<tracking::RequestInputs>()
+        .map(|inputs| inputs.0);
+    tracking::log_search_success(
+        article_count,
+        request_started_ms,
+        request_completed_ms,
+        request_inputs,
+        country_code,
+        config.database_pool.clone(),
+    );
+    tracing::info!(
+        "Request completed successfully ({article_count} articles, {:?})",
+        query.format
+    );
+    Ok(response)
 }
 
 #[cfg(test)]

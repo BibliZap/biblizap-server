@@ -12,7 +12,7 @@ pub async fn import_openalex_dump(
     dump_path: &Path,
     _pool: &sqlx::PgPool,
 ) -> Result<(), OpenAlexImportError> {
-    log::info!(
+    tracing::info!(
         "OpenAlex import stub reached for dump path: {}",
         dump_path.display()
     );

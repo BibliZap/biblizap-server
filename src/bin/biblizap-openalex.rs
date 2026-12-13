@@ -29,8 +29,8 @@ struct Args {
     command: Command,
 
     /// Log level for the importer
-    #[arg(short = 'L', long, default_value_t = log::LevelFilter::Info)]
-    log_level: log::LevelFilter,
+    #[arg(short = 'L', long, default_value_t = tracing_subscriber::filter::LevelFilter::INFO)]
+    log_level: tracing_subscriber::filter::LevelFilter,
 }
 
 #[derive(Subcommand, Debug)]
@@ -52,11 +52,10 @@ async fn main() -> Result<(), Error> {
     let args = Args::parse();
     dotenvy::dotenv().ok();
 
-    let mut logger_builder = env_logger::Builder::from_env(env_logger::Env::default());
-    if env::var_os("RUST_LOG").is_none() {
-        logger_builder.filter_level(args.log_level);
-    }
-    logger_builder.init();
+    let env_filter = tracing_subscriber::EnvFilter::builder()
+        .with_default_directive(args.log_level.into())
+        .from_env_lossy();
+    tracing_subscriber::fmt().with_env_filter(env_filter).init();
 
     let file_cfg = load_file_config();
 
@@ -124,12 +123,12 @@ fn load_file_config() -> FileConfig {
         .add_source(conf::Environment::with_prefix("BIBLIZAP").separator("__"));
 
     let settings = builder.build().unwrap_or_else(|e| {
-        log::warn!("failed to build config: {}", e);
+        tracing::warn!("failed to build config: {e}");
         conf::Config::default()
     });
 
     settings.try_deserialize().unwrap_or_else(|e| {
-        log::warn!("failed to parse config: {}", e);
+        tracing::warn!("failed to parse config: {e}");
         FileConfig::default()
     })
 }
