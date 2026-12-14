@@ -144,7 +144,7 @@ mod tests {
                 ('search_success', '/api', $1 + 500, $1 + 600, $2),
                 ('search_success', '/api', $1 + 1000, $1 + 1100, NULL),
                 ('search_success', '/api', $3, $3 + 100, $4),
-                ('search_error', '/api', $1 + 2000, $1 + 2100, $4)
+                ('api_error', '/api', $1 + 2000, $1 + 2100, $4)
             "#,
         )
         .bind(ts_day1_ms)
