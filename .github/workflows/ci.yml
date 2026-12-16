@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    # Weekly RustSec audit even when no commits are pushed
+    - cron: "0 8 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  SQLX_OFFLINE: "true"
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: biblizap
+          POSTGRES_PASSWORD: biblizap_ci
+          POSTGRES_DB: biblizap_tracking
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U biblizap -d biblizap_tracking"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable and WASM target
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy
+          rustup default stable
+          rustup target add wasm32-unknown-unknown
+
+      - name: Cache CI tools (trunk, cargo-audit)
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/trunk
+            ~/.cargo/bin/cargo-audit
+          key: ${{ runner.os }}-ci-tools-v1
+
+      - name: Cache Cargo registry and build artifacts
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
+
+      - name: Install trunk and cargo-audit
+        run: |
+          command -v trunk >/dev/null 2>&1 || cargo install --locked trunk
+          command -v cargo-audit >/dev/null 2>&1 || cargo install --locked cargo-audit
+
+      - name: Run CI checks
+        env:
+          DATABASE_URL: postgres://biblizap:biblizap_ci@localhost:5432/biblizap_tracking
+        run: ./scripts/ci.sh
