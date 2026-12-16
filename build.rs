@@ -1,6 +1,9 @@
 use static_files::resource_dir;
 
 fn main() -> std::io::Result<()> {
-    change_detection::ChangeDetection::path("./frontend/dist").generate();
+    // Re-trigger builds when static assets or SQL migrations change so compile-time macros re-expand.
+    change_detection::ChangeDetection::path("./frontend/dist")
+        .path("./migrations")
+        .generate();
     resource_dir("./frontend/dist").build()
 }

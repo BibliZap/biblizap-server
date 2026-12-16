@@ -22,6 +22,13 @@ use snowball::snowball_request;
 // Includes the generated code for static files (frontend build).
 include!(concat!(env!("OUT_DIR"), "/generated.rs"));
 
+// Embeds SQL files from `./migrations` into the binary at compile time (`migrations/` is not needed at runtime).
+static TRACKING_MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
+
+async fn run_tracking_migrations(pool: &sqlx::PgPool) -> Result<(), sqlx::migrate::MigrateError> {
+    TRACKING_MIGRATOR.run(pool).await
+}
+
 /// Application configuration holding necessary secrets/settings.
 struct AppConfig {
     lens_api_key: String,
@@ -195,6 +202,14 @@ async fn main() -> std::io::Result<()> {
 
     tracing::info!("Connected to tracking database");
 
+    run_tracking_migrations(&database_pool)
+        .await
+        .unwrap_or_else(|e| {
+            tracing::error!("Unable to apply tracking database migrations: {e}");
+            std::process::exit(1);
+        });
+    tracing::info!("Applied tracking database migrations");
+
     geoip::init();
     tracing::info!("Initialized embedded GeoIP database");
 
@@ -334,5 +349,22 @@ mod config_tests {
             config.database_url.as_deref(),
             Some("postgres://localhost/biblizap")
         );
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn embedded_tracking_migrations_apply_cleanly_and_are_idempotent(
+        pool: sqlx::PgPool,
+    ) -> Result<(), sqlx::Error> {
+        run_tracking_migrations(&pool).await.unwrap();
+        // Re-running on an already-migrated database must be a no-op.
+        run_tracking_migrations(&pool).await.unwrap();
+
+        let applied_count: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM _sqlx_migrations WHERE success = true")
+                .fetch_one(&pool)
+                .await?;
+        assert_eq!(applied_count, TRACKING_MIGRATOR.iter().count() as i64);
+
+        Ok(())
     }
 }
