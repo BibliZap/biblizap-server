@@ -13,6 +13,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 env:
   CARGO_TERM_COLOR: always
   SQLX_OFFLINE: "true"
@@ -68,8 +72,12 @@ jobs:
 
       - name: Install trunk and cargo-audit
         run: |
-          command -v trunk >/dev/null 2>&1 || cargo install --locked trunk
-          command -v cargo-audit >/dev/null 2>&1 || cargo install --locked cargo-audit
+          if ! command -v trunk >/dev/null 2>&1 || ! command -v cargo-audit >/dev/null 2>&1; then
+            command -v cargo-binstall >/dev/null 2>&1 || \
+              curl -L --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.sh | bash
+            command -v trunk >/dev/null 2>&1 || cargo binstall --no-confirm trunk
+            command -v cargo-audit >/dev/null 2>&1 || cargo binstall --no-confirm cargo-audit
+          fi
 
       - name: Run CI checks
         env:
