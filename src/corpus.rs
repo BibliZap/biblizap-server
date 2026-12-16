@@ -174,7 +174,7 @@ struct Identifier(String);
 impl Identifier {
     fn new(s: &str) -> Option<Self> {
         let normalized = s.trim().to_lowercase();
-        crate::common::is_valid_id(&normalized).then(|| Identifier(normalized))
+        crate::common::is_valid_id(&normalized).then_some(Identifier(normalized))
     }
 }
 
@@ -195,7 +195,7 @@ impl Corpus {
     pub fn from_flat_string(flat: &str) -> Self {
         let ids = flat
             .lines()
-            .filter_map(|line| Identifier::new(line))
+            .filter_map(Identifier::new)
             .collect::<BTreeSet<Identifier>>();
         Corpus { ids }
     }

@@ -699,10 +699,7 @@ where
     }
 
     // Unmark fetched IDs (both successful and failed)
-    let fetched_lens_ids: Vec<LensId> = ids_to_fetch
-        .into_iter()
-        .chain(still_missing.into_iter())
-        .collect();
+    let fetched_lens_ids: Vec<LensId> = ids_to_fetch.into_iter().chain(still_missing).collect();
     if !fetched_lens_ids.is_empty() {
         let _ = cache_backend
             .unmark_as_fetching_batch(&fetched_lens_ids)
@@ -736,16 +733,16 @@ async fn wait_for_fetch_completion(
         // Check if data has appeared in cache
         let found = match search_for {
             SearchFor::References => {
-                let result = cache.get_references(&[lens_id.clone()]).await?;
+                let result = cache.get_references(std::slice::from_ref(lens_id)).await?;
                 result.contains_key(lens_id)
             }
             SearchFor::Citations => {
-                let result = cache.get_citations(&[lens_id.clone()]).await?;
+                let result = cache.get_citations(std::slice::from_ref(lens_id)).await?;
                 result.contains_key(lens_id)
             }
             SearchFor::Both => {
-                let refs = cache.get_references(&[lens_id.clone()]).await?;
-                let cites = cache.get_citations(&[lens_id.clone()]).await?;
+                let refs = cache.get_references(std::slice::from_ref(lens_id)).await?;
+                let cites = cache.get_citations(std::slice::from_ref(lens_id)).await?;
                 refs.contains_key(lens_id) && cites.contains_key(lens_id)
             }
         };

@@ -304,16 +304,13 @@ pub fn extract_dois(raw_string: &str) -> Option<Vec<String>> {
 
 fn extract_from_ris(ris_content: &str) -> Vec<String> {
     fn extract_from_ris_line(line: &str) -> Option<String> {
-        if line.starts_with("DO  - ") {
-            Some(line[6..].trim().to_string())
-        } else {
-            None
-        }
+        line.strip_prefix("DO  - ")
+            .map(|doi| doi.trim().to_string())
     }
 
     ris_content
         .lines()
-        .filter_map(|line| extract_from_ris_line(line))
+        .filter_map(extract_from_ris_line)
         .collect()
 }
 

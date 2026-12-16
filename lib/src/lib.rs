@@ -163,6 +163,8 @@ where
 
 /// Runs the same citation search, but applies DOI exclusions before the output
 /// limit. Exclusions do not affect citation traversal or scores.
+// Keep explicit parameters to avoid breaking the public library signature.
+#[allow(clippy::too_many_arguments)]
 pub async fn snowball_with_exclusions<S>(
     id_list: &[S],
     max_depth: u8,
@@ -221,7 +223,7 @@ where
         // DOI metadata is not available in the citation graph. Complete ranked
         // candidates in batches until N non-excluded articles have been found.
         let mut next = 0;
-        let mut refill_batch_size = output_max_size.min(1000).max(1);
+        let mut refill_batch_size = output_max_size.clamp(1, 1000);
         while next < ranked_ids.len() && articles_kv.len() < output_max_size {
             let needed = output_max_size - articles_kv.len();
             let count = needed.max(refill_batch_size).min(1000);
@@ -247,8 +249,7 @@ where
             } else {
                 output_max_size
                     .saturating_sub(articles_kv.len())
-                    .min(1000)
-                    .max(1)
+                    .clamp(1, 1000)
             };
         }
     }

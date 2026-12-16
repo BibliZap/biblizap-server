@@ -9,7 +9,7 @@ use crate::common::{get_value, is_valid_id, BibliZapResultsQuery, FormPosition};
 
 /// Checks if the input string contains keywords (i.e., not all tokens are DOIs/PMIDs).
 fn contains_keywords(input: &str) -> bool {
-    let tokens: Vec<&str> = input.trim().split_whitespace().collect();
+    let tokens: Vec<&str> = input.split_whitespace().collect();
     if tokens.is_empty() {
         return false;
     }
@@ -420,7 +420,7 @@ fn SearchAdvancedPanel(props: &SearchAdvancedPanelProps) -> Html {
         let advanced_params = advanced_params.clone();
         let on_denylists_change = props.on_denylists_change.clone();
         Callback::from(move |hashes: Vec<[u8; 32]>| {
-            let mut new_denylists = (*advanced_params).denylists.clone();
+            let mut new_denylists = advanced_params.denylists.clone();
             new_denylists.extend(hashes);
             let hash_str = new_denylists
                 .iter()
@@ -442,7 +442,7 @@ fn SearchAdvancedPanel(props: &SearchAdvancedPanelProps) -> Html {
         let advanced_params = advanced_params.clone();
         let on_denylists_change = props.on_denylists_change.clone();
         Callback::from(move |i: usize| {
-            let mut new_denylists = (*advanced_params).denylists.clone();
+            let mut new_denylists = advanced_params.denylists.clone();
             if i < new_denylists.len() {
                 new_denylists.remove(i);
             }
@@ -500,7 +500,7 @@ fn SearchAdvancedPanel(props: &SearchAdvancedPanelProps) -> Html {
                         <option value="References" selected={advanced_params.search_for == SearchFor::References}>{"References"}</option>
                     </select>
                 </div>
-                <Denylist hashes={(*advanced_params).denylists.clone()} {on_add} {on_remove} />
+                <Denylist hashes={advanced_params.denylists.clone()} {on_add} {on_remove} />
             </div>
         </div>
     </div>

@@ -126,7 +126,7 @@ struct SeedSelectionLoadedProps {
 #[function_component]
 fn SeedSelectionLoaded(props: &SeedSelectionLoadedProps) -> Html {
     let navigator = use_navigator().unwrap();
-    let selected = use_state(|| HashSet::<String>::new());
+    let selected = use_state(HashSet::<String>::new);
 
     let n_total = props.articles.len();
     let n_selected = selected.len();

@@ -48,7 +48,7 @@ pub struct ResultsProps {
 /// Component for displaying the search results in a table.
 #[function_component]
 pub fn Results(props: &ResultsProps) -> Html {
-    let selected_articles = use_state(|| HashSet::<String>::new());
+    let selected_articles = use_state(HashSet::<String>::new);
 
     let update_selected = {
         let selected_articles = selected_articles.clone();
@@ -159,8 +159,8 @@ pub fn Results(props: &ResultsProps) -> Html {
             // Modern List View
             <div class="result-items-list">
                 { articles_slice.iter().enumerate().map(|(i, article)| {
-                    let is_seed = article.doi.as_ref().map_or(false, |d| props.seed_ids.contains(d))
-                        || article.pmid.as_ref().map_or(false, |p| props.seed_ids.contains(p));
+                    let is_seed = article.doi.as_ref().is_some_and(|d| props.seed_ids.contains(d))
+                        || article.pmid.as_ref().is_some_and(|p| props.seed_ids.contains(p));
                     html!{
                     <Item
                         key={article.doi.clone().unwrap_or_else(|| i.to_string())}
@@ -250,7 +250,7 @@ pub async fn run_snowball_with_ids(
     let mut articles: Vec<Article> = crate::common::decode_postcard_response(&response).await?;
 
     // Stable sorting preserves the backend's Lens ID order for score ties.
-    articles.sort_by(|a, b| b.score.cmp(&a.score));
+    articles.sort_by_key(|a| std::cmp::Reverse(a.score));
 
     Ok(articles)
 }
@@ -314,8 +314,8 @@ pub fn BibliZapResults() -> Html {
         let fetch_status = fetch_status.clone();
         let ids = ids.clone();
         let depth = query.depth;
-        let output_max_size = query.output_max_size.clone();
-        let search_for = query.search_for.clone();
+        let output_max_size = query.output_max_size;
+        let search_for = query.search_for;
         let exclude_corpus_hashes: Vec<String> = query
             .denylists
             .as_deref()
@@ -358,8 +358,8 @@ pub fn BibliZapResults() -> Html {
     let on_rerun_snowball = {
         let navigator = navigator.clone();
         let depth = query.depth;
-        let output_max_size = query.output_max_size.clone();
-        let search_for = query.search_for.clone();
+        let output_max_size = query.output_max_size;
+        let search_for = query.search_for;
         let denylists = query.denylists.clone();
         Callback::from(move |ids: Vec<String>| {
             let ids_str = ids.join(" ");
@@ -368,8 +368,8 @@ pub fn BibliZapResults() -> Html {
                 &BibliZapResultsQuery {
                     ids: ids_str,
                     depth,
-                    output_max_size: output_max_size.clone(),
-                    search_for: search_for.clone(),
+                    output_max_size,
+                    search_for,
                     denylists: denylists.clone(),
                 },
             );
