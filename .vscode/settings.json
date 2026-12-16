@@ -1,5 +1,6 @@
 {
     "chat.tools.terminal.autoApprove": {
         "cargo check": true
-    }
+    },
+    "rust-analyzer.check.command": "clippy"
 }

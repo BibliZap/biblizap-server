@@ -15,10 +15,10 @@ echo "🔨 Running full build (frontend Trunk + backend Cargo)..."
 ./build.sh
 
 echo "📎 Running Clippy on non-WASM workspace targets..."
-cargo clippy --locked --workspace --exclude biblizap-frontend --all-targets
+cargo clippy --locked --workspace --exclude biblizap-frontend --all-targets -- -D warnings
 
 echo "📎 Running Clippy on WASM frontend..."
-cargo clippy --locked -p biblizap-frontend --target wasm32-unknown-unknown --all-targets
+cargo clippy --locked -p biblizap-frontend --target wasm32-unknown-unknown --all-targets -- -D warnings
 
 echo "🧪 Running server tests (uses DATABASE_URL for #[sqlx::test])..."
 cargo test --locked --bin biblizap-server
