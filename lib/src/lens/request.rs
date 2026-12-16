@@ -86,7 +86,7 @@ async fn request_response_with_body(
 
             log::debug!("Told to wait for {seconds_to_wait} seconds");
 
-            async_std::task::sleep(std::time::Duration::from_secs(seconds_to_wait)).await;
+            tokio::time::sleep(std::time::Duration::from_secs(seconds_to_wait)).await;
         }
     }
 }

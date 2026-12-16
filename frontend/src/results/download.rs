@@ -210,6 +210,46 @@ pub fn get_articles_to_download(
     }
 }
 
+fn local_timestamp() -> String {
+    let now = js_sys::Date::new_0();
+    format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}",
+        now.get_full_year(),
+        now.get_month() + 1,
+        now.get_date(),
+        now.get_hours(),
+        now.get_minutes(),
+        now.get_seconds(),
+    )
+}
+
+fn make_download_callback(
+    articles: &[Article],
+    selected_articles: &HashSet<String>,
+    extension: &'static str,
+    encode: fn(&[Article]) -> Result<Vec<u8>, common::Error>,
+) -> Callback<MouseEvent> {
+    let articles = articles.to_vec();
+    let selected_articles = selected_articles.clone();
+    Callback::from(move |_: MouseEvent| {
+        let articles_to_download = get_articles_to_download(&articles, &selected_articles);
+        let bytes = encode(&articles_to_download).unwrap();
+        let timestamp = local_timestamp();
+        let suffix = if articles_to_download.len() == articles.len() {
+            "all"
+        } else {
+            "selected"
+        };
+
+        if let Err(error) = download_bytes_as_file(
+            &bytes,
+            &format!("BibliZap-{suffix}-{timestamp}.{extension}"),
+        ) {
+            gloo_console::log!(format!("{error}"));
+        }
+    })
+}
+
 #[function_component]
 pub fn DownloadButtons(
     ButtonsProps {
@@ -217,71 +257,11 @@ pub fn DownloadButtons(
         selected_articles,
     }: &ButtonsProps,
 ) -> Html {
-    let on_excel_download_click = {
-        let articles = articles.clone();
-        let selected_articles = selected_articles.clone();
-        Callback::from(move |_: MouseEvent| {
-            let articles_to_download = get_articles_to_download(&articles, &selected_articles);
-            let bytes = to_excel(&articles_to_download).unwrap();
-            let timestamp = chrono::Local::now().to_rfc3339();
-            let suffix = if articles_to_download.len() == articles.len() {
-                "all"
-            } else {
-                "selected"
-            };
-
-            match download_bytes_as_file(&bytes, &format!("BibliZap-{suffix}-{timestamp}.xlsx")) {
-                Ok(_) => (),
-                Err(error) => {
-                    gloo_console::log!(format!("{error}"));
-                }
-            }
-        })
-    };
-
-    let on_ris_download_click = {
-        let articles = articles.clone();
-        let selected_articles = selected_articles.clone();
-        Callback::from(move |_: MouseEvent| {
-            let articles_to_download = get_articles_to_download(&articles, &selected_articles);
-            let bytes = to_ris(&articles_to_download).unwrap();
-            let timestamp = chrono::Local::now().to_rfc3339();
-            let suffix = if articles_to_download.len() == articles.len() {
-                "all"
-            } else {
-                "selected"
-            };
-
-            match download_bytes_as_file(&bytes, &format!("BibliZap-{suffix}-{timestamp}.ris")) {
-                Ok(_) => (),
-                Err(error) => {
-                    gloo_console::log!(format!("{error}"));
-                }
-            }
-        })
-    };
-
-    let on_bibtex_download_click = {
-        let articles = articles.clone();
-        let selected_articles = selected_articles.clone();
-        Callback::from(move |_: MouseEvent| {
-            let articles_to_download = get_articles_to_download(&articles, &selected_articles);
-            let bytes = to_bibtex(&articles_to_download).unwrap();
-            let timestamp = chrono::Local::now().to_rfc3339();
-            let suffix = if articles_to_download.len() == articles.len() {
-                "all"
-            } else {
-                "selected"
-            };
-
-            match download_bytes_as_file(&bytes, &format!("BibliZap-{suffix}-{timestamp}.bib")) {
-                Ok(_) => (),
-                Err(error) => {
-                    gloo_console::log!(format!("{error}"));
-                }
-            }
-        })
-    };
+    let on_excel_download_click =
+        make_download_callback(articles, selected_articles, "xlsx", to_excel);
+    let on_ris_download_click = make_download_callback(articles, selected_articles, "ris", to_ris);
+    let on_bibtex_download_click =
+        make_download_callback(articles, selected_articles, "bib", to_bibtex);
     html! {
         <div class="download-buttons">
             <DownloadButton onclick={on_excel_download_click} label="Excel"/>

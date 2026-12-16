@@ -14,7 +14,6 @@ cache-postgres = ["sqlx", "sqlx/postgres"]
 [dependencies]
 anyhow = "1.0.105"
 arrayvec = { version = "0.7.8", features = ["serde"] }
-async-std = "1.13.2"
 futures = "0.3.34"
 lazy_static = "1.5.1"
 log = "0.4.35"
