@@ -1,6 +1,6 @@
 use actix_web::{App, HttpServer, web};
 use actix_web_static_files::ResourceFiles;
-use biblizap_rs::lens::cache::postgres::PostgresBackend;
+use biblizap_rs::lens::cache::{CacheBackend, postgres::PostgresBackend};
 use config as conf;
 use serde::Deserialize;
 use std::env;
@@ -23,26 +23,33 @@ use snowball::snowball_request;
 include!(concat!(env!("OUT_DIR"), "/generated.rs"));
 
 // Embeds SQL files from `./migrations` into the binary at compile time (`migrations/` is not needed at runtime).
-static TRACKING_MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
+static DATABASE_MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
 
-async fn run_tracking_migrations(pool: &sqlx::PgPool) -> Result<(), sqlx::migrate::MigrateError> {
-    TRACKING_MIGRATOR.run(pool).await
+async fn run_database_migrations(pool: &sqlx::PgPool) -> Result<(), sqlx::migrate::MigrateError> {
+    DATABASE_MIGRATOR.run(pool).await
 }
 
 /// Application configuration holding necessary secrets/settings.
 struct AppConfig {
     lens_api_key: String,
-    cache_backend: PostgresBackend,
-    cache_database_pool: sqlx::PgPool,
+    cache_backend: Option<PostgresBackend>,
     database_pool: sqlx::PgPool,
+}
+
+impl AppConfig {
+    pub(crate) fn cache(&self) -> Option<&dyn CacheBackend> {
+        self.cache_backend
+            .as_ref()
+            .map(|backend| backend as &dyn CacheBackend)
+    }
 }
 
 /// Configuration that can be loaded from `biblizap.toml`.
 #[derive(Debug, Deserialize, Default)]
 struct FileConfig {
     lens_api_key: Option<String>,
-    cache_backend_url: Option<String>,
     database_url: Option<String>,
+    use_cache: Option<bool>,
     openalex_dump_path: Option<PathBuf>,
     bind_address: Option<String>,
     port: Option<u16>,
@@ -126,14 +133,16 @@ async fn main() -> std::io::Result<()> {
             std::process::exit(1);
         });
 
-    let cache_backend_url = args
-        .cache_backend_url
+    let use_cache = !args.no_cache && file_cfg.use_cache.unwrap_or(true);
+
+    let database_url = args
+        .database_url
         .clone()
-        .or(file_cfg.cache_backend_url)
-        .or_else(|| env::var("BIBLIZAP_CACHE_BACKEND_URL").ok())
+        .or(file_cfg.database_url)
+        .or_else(|| env::var("DATABASE_URL").ok())
         .unwrap_or_else(|| {
             tracing::error!(
-                "Cache backend URL is required via CLI, config file, or BIBLIZAP_CACHE_BACKEND_URL env"
+                "Database URL is required via CLI (--database-url), config file (database_url), BIBLIZAP_DATABASE_URL, or legacy DATABASE_URL"
             );
             std::process::exit(1);
         });
@@ -155,60 +164,44 @@ async fn main() -> std::io::Result<()> {
     // For heavy IO workload with 4 workers per CPU
     let worker_count = num_cpus::get() * 4 * 2;
 
-    // Create cache database connection pool with proper sizing for concurrent workers
-    // Each worker may need to query the cache, so we allocate 2 connections per worker
-    let cache_pool = sqlx::postgres::PgPoolOptions::new()
+    // Single database pool shared between tracking/corpora and optional Lens cache.
+    let database_pool = sqlx::postgres::PgPoolOptions::new()
         .max_connections(worker_count as u32)
-        .connect(&cache_backend_url)
+        .connect(&database_url)
         .await
         .unwrap_or_else(|e| {
-            tracing::error!("Unable to connect to the cache database: {e}");
+            tracing::error!("Unable to connect to database: {e}");
             std::process::exit(1);
         });
 
     tracing::info!(
-        "Connected to cache database with {} max connections",
+        "Connected to database with {} max connections",
         worker_count
     );
 
-    // Create PostgresBackend from pre-configured pool (runs migrations automatically)
-    let cache_database_pool = cache_pool.clone();
-    let cache_backend = biblizap_rs::lens::cache::postgres::PostgresBackend::from_pool(cache_pool)
+    run_database_migrations(&database_pool)
         .await
         .unwrap_or_else(|e| {
-            tracing::error!("Unable to initialize cache backend: {e}");
+            tracing::error!("Unable to apply database migrations: {e}");
             std::process::exit(1);
         });
+    tracing::info!("Applied database migrations");
 
-    let tracking_database_url = file_cfg
-        .database_url
-        .or_else(|| env::var("DATABASE_URL").ok())
-        .unwrap_or_else(|| {
-            tracing::error!(
-                "Tracking database URL is required via database_url, BIBLIZAP_DATABASE_URL, or legacy DATABASE_URL"
-            );
-            std::process::exit(1);
-        });
-
-    // Create tracking database connection pool with proper sizing for concurrent workers
-    let database_pool = sqlx::postgres::PgPoolOptions::new()
-        .max_connections(worker_count as u32)
-        .connect(&tracking_database_url)
+    let cache_backend = if use_cache {
+        let backend = biblizap_rs::lens::cache::postgres::PostgresBackend::from_migrated_pool(
+            database_pool.clone(),
+        )
         .await
         .unwrap_or_else(|e| {
-            tracing::error!("Unable to connect to tracking database: {e}");
+            tracing::error!("Unable to initialize Lens cache backend: {e}");
             std::process::exit(1);
         });
-
-    tracing::info!("Connected to tracking database");
-
-    run_tracking_migrations(&database_pool)
-        .await
-        .unwrap_or_else(|e| {
-            tracing::error!("Unable to apply tracking database migrations: {e}");
-            std::process::exit(1);
-        });
-    tracing::info!("Applied tracking database migrations");
+        tracing::info!("Initialized Lens cache backend");
+        Some(backend)
+    } else {
+        tracing::info!("Lens cache disabled (--no-cache or use_cache = false)");
+        None
+    };
 
     geoip::init();
     tracing::info!("Initialized embedded GeoIP database");
@@ -216,7 +209,6 @@ async fn main() -> std::io::Result<()> {
     let config = web::Data::new(AppConfig {
         lens_api_key,
         cache_backend,
-        cache_database_pool,
         database_pool,
     });
 
@@ -291,8 +283,8 @@ Values available in the config:
     - bind_address
     - port
     - lens_api_key
-    - cache_backend_url
     - database_url
+    - use_cache
     - openalex_dump_path
 
 Secrets: keep `biblizap.toml` file mode 600 when it contains API keys or database URLs.
@@ -308,9 +300,13 @@ struct Args {
     #[arg(short, long)]
     lens_api_key: Option<String>,
 
-    /// An URL to a working postgresql cache database (optional; can come from config or env)
+    /// PostgreSQL database URL for application and cache tables (optional; can come from config or env)
     #[arg(short, long)]
-    cache_backend_url: Option<String>,
+    database_url: Option<String>,
+
+    /// Disable database caching of Lens.org responses (enabled by default)
+    #[arg(long)]
+    no_cache: bool,
 
     /// Path to an OpenAlex gzipped JSON/JSONL dump file or dump directory
     #[arg(long)]
@@ -334,10 +330,13 @@ mod config_tests {
     use super::*;
 
     #[test]
-    fn database_url_deserializes_from_toml() {
+    fn database_url_and_use_cache_deserialize_from_toml() {
         let config: FileConfig = conf::Config::builder()
             .add_source(conf::File::from_str(
-                r#"database_url = "postgres://localhost/biblizap""#,
+                r#"
+database_url = "postgres://localhost/biblizap"
+use_cache = false
+"#,
                 conf::FileFormat::Toml,
             ))
             .build()
@@ -349,21 +348,66 @@ mod config_tests {
             config.database_url.as_deref(),
             Some("postgres://localhost/biblizap")
         );
+        assert_eq!(config.use_cache, Some(false));
     }
 
     #[sqlx::test(migrations = false)]
-    async fn embedded_tracking_migrations_apply_cleanly_and_are_idempotent(
+    async fn embedded_migrations_apply_cleanly_and_are_idempotent(
         pool: sqlx::PgPool,
     ) -> Result<(), sqlx::Error> {
-        run_tracking_migrations(&pool).await.unwrap();
+        run_database_migrations(&pool).await.unwrap();
         // Re-running on an already-migrated database must be a no-op.
-        run_tracking_migrations(&pool).await.unwrap();
+        run_database_migrations(&pool).await.unwrap();
 
         let applied_count: i64 =
             sqlx::query_scalar("SELECT COUNT(*) FROM _sqlx_migrations WHERE success = true")
                 .fetch_one(&pool)
                 .await?;
-        assert_eq!(applied_count, TRACKING_MIGRATOR.iter().count() as i64);
+        assert_eq!(applied_count, DATABASE_MIGRATOR.iter().count() as i64);
+
+        Ok(())
+    }
+
+    #[sqlx::test]
+    async fn unified_database_provisions_cache_tables_and_supports_cache(
+        pool: sqlx::PgPool,
+    ) -> Result<(), sqlx::Error> {
+        use biblizap_rs::lens::{cache::CacheBackend, lensid::LensId};
+
+        let cache = PostgresBackend::from_migrated_pool(pool.clone())
+            .await
+            .unwrap();
+
+        let tables: Vec<String> = sqlx::query_scalar(
+            "SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename",
+        )
+        .fetch_all(&pool)
+        .await?;
+        for expected in [
+            "_sqlx_migrations",
+            "article_citations",
+            "article_data",
+            "article_references",
+            "bbz_corpora",
+            "bbz_events",
+            "id_mappings",
+            "pending_fetches",
+        ] {
+            assert!(tables.contains(&expected.to_string()), "missing {expected}");
+        }
+
+        let lens_id = LensId::try_from("000-000-000-000-010").unwrap();
+        cache
+            .store_id_mapping(&[("10.1000/test".to_string(), lens_id.clone())])
+            .await
+            .unwrap();
+        let mappings = cache
+            .get_id_mapping(&["10.1000/test".to_string()])
+            .await
+            .unwrap();
+        assert_eq!(mappings.get("10.1000/test"), Some(&lens_id));
+        assert!(cache.mark_as_fetching(&lens_id).await.unwrap());
+        cache.clear().await.unwrap();
 
         Ok(())
     }

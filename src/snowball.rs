@@ -8,7 +8,7 @@ use super::AppConfig;
 use actix_web::{
     HttpMessage as _, HttpRequest, HttpResponse, ResponseError, http::StatusCode, web,
 };
-use biblizap_rs::{SearchFor, lens::cache::postgres::PostgresBackend};
+use biblizap_rs::{SearchFor, lens::cache::CacheBackend};
 use serde::Deserialize;
 
 pub const MAX_IDS: usize = 100;
@@ -110,7 +110,7 @@ struct SnowballParameters {
 async fn handle_request(
     req_body: &str,
     lens_api_key: &str,
-    cache_backend: &PostgresBackend,
+    cache_backend: Option<&dyn CacheBackend>,
     database_pool: &sqlx::PgPool,
 ) -> Result<Vec<biblizap_rs::Article>, SnowballError> {
     let parameters = serde_json::from_str::<SnowballParameters>(req_body)?;
@@ -145,7 +145,7 @@ async fn handle_request(
         &parameters.search_for,
         lens_api_key,
         None,
-        Some(cache_backend),
+        cache_backend,
         &excluded_dois,
     )
     .await?;
@@ -171,7 +171,7 @@ pub async fn snowball_request(
     let articles = handle_request(
         &req_body,
         &config.lens_api_key,
-        &config.cache_backend,
+        config.cache(),
         &config.database_pool,
     )
     .await?;

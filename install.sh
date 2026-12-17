@@ -187,12 +187,10 @@ write_configuration() {
 	prompt_required BIND_ADDRESS "Bind address" "127.0.0.1"
 	prompt_port PORT "HTTP port" "35642"
 	prompt_secret LENS_API_KEY "Lens API key"
-	prompt_secret CACHE_BACKEND_URL "Lens cache PostgreSQL URL"
-	prompt_secret DATABASE_URL "Tracking PostgreSQL URL"
+	prompt_secret DATABASE_URL "PostgreSQL URL"
 
 	toml_escape "$BIND_ADDRESS"; BIND_ADDRESS_TOML=$REPLY
 	toml_escape "$LENS_API_KEY"; LENS_API_KEY_TOML=$REPLY
-	toml_escape "$CACHE_BACKEND_URL"; CACHE_BACKEND_URL_TOML=$REPLY
 	toml_escape "$DATABASE_URL"; DATABASE_URL_TOML=$REPLY
 
 	local temporary_config
@@ -203,7 +201,6 @@ write_configuration() {
 bind_address = "$BIND_ADDRESS_TOML"
 port = $PORT
 lens_api_key = "$LENS_API_KEY_TOML"
-cache_backend_url = "$CACHE_BACKEND_URL_TOML"
 database_url = "$DATABASE_URL_TOML"
 EOF
 	install -m 0600 -o "$SERVICE_USER" -g "$SERVICE_GROUP" \

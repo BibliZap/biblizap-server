@@ -86,7 +86,7 @@ The installer:
 
 - Creates a system group and user `biblizap` (no login).
 - Installs the binary at `/usr/bin/biblizap-server`.
-- Prompts for the API key and both PostgreSQL URLs without echoing secrets.
+- Prompts for the API key and PostgreSQL URL without echoing secrets.
 - Writes `/etc/biblizap/biblizap.toml` with mode `600` and owner `biblizap`.
 - Installs the checked-in systemd unit, reloads systemd, enables the service, and
   starts it.
@@ -133,8 +133,8 @@ Configuration keys available in the TOML file:
 - `bind_address` (string) — address to bind the HTTP server, e.g. `"127.0.0.1"`
 - `port` (integer) — port to listen on, e.g. `35642`
 - `lens_api_key` (string) — your Lens.org API key (keep file mode 600 if populated)
-- `cache_backend_url` (string) — PostgreSQL URL for the Lens cache backend
-- `database_url` (string) — PostgreSQL URL for tracking and corpus data
+- `database_url` (string) — PostgreSQL URL for application and cache tables
+- `use_cache` (boolean, default `true`) — set to `false` (or pass `--no-cache`) to disable database caching
 - `openalex_dump_path` (string) — optional path to an OpenAlex gzipped JSON/JSONL dump file or dump directory
 
 Examples:
@@ -145,8 +145,8 @@ Examples:
 bind_address = "127.0.0.1"
 port = 35642
 lens_api_key = "REPLACE_WITH_YOUR_LENS_KEY"
-cache_backend_url = "postgres://biblizap:password@localhost/biblizap_cache"
 database_url = "postgres://biblizap:password@localhost/biblizap"
+# use_cache = false
 openalex_dump_path = "/data/openalex/works/part_000.gz"
 ```
 

@@ -49,13 +49,9 @@ pub async fn enrich_corpus(
     let id_strings: Vec<String> = corpus.into();
     let doi_strs: Vec<&str> = id_strings.iter().map(String::as_str).collect();
 
-    let articles = biblizap_rs::enrich_by_raw_ids(
-        &doi_strs,
-        &config.lens_api_key,
-        None,
-        Some(&config.cache_backend),
-    )
-    .await?;
+    let articles =
+        biblizap_rs::enrich_by_raw_ids(&doi_strs, &config.lens_api_key, None, config.cache())
+            .await?;
 
     Ok(serialized_response(&articles, query.format)?)
 }

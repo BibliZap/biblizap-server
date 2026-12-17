@@ -580,6 +580,15 @@ impl PostgresBackend {
         Ok(backend)
     }
 
+    /// Creates a PostgreSQL backend assuming the cache schema has already been
+    /// provisioned (for example by `sqlx::migrate!` in `biblizap-server`).
+    pub async fn from_migrated_pool(pool: PgPool) -> Result<Self, LensError> {
+        let backend = Self { pool };
+        backend.optimize_postgres().await?;
+
+        Ok(backend)
+    }
+
     /// Create a new PostgreSQL backend from a connection URL
     ///
     /// Uses default connection pool settings (max 10 connections). For high-concurrency

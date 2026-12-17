@@ -18,25 +18,14 @@ async fn check_database(pool: &PgPool) -> Result<(), sqlx::Error> {
     Ok(())
 }
 
-/// Report whether the application and both of its databases are available.
+/// Report whether the application and its database are available.
 pub async fn health(config: web::Data<AppConfig>) -> impl Responder {
-    let checks = async {
-        let (tracking, cache) = tokio::join!(
-            check_database(&config.database_pool),
-            check_database(&config.cache_database_pool),
-        );
-
-        tracking.map_err(|error| ("tracking", error))?;
-        cache.map_err(|error| ("cache", error))?;
-        Ok::<(), (&str, sqlx::Error)>(())
-    };
-
-    match tokio::time::timeout(HEALTH_CHECK_TIMEOUT, checks).await {
+    match tokio::time::timeout(HEALTH_CHECK_TIMEOUT, check_database(&config.database_pool)).await {
         Ok(Ok(())) => HttpResponse::Ok()
             .insert_header(("Cache-Control", "no-store"))
             .json(HealthResponse { status: "ok" }),
-        Ok(Err((database, error))) => {
-            tracing::warn!("Health check failed for {database} database: {error}");
+        Ok(Err(error)) => {
+            tracing::warn!("Health check failed for database: {error}");
             HttpResponse::ServiceUnavailable()
                 .insert_header(("Cache-Control", "no-store"))
                 .json(HealthResponse {
