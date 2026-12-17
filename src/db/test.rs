@@ -38,7 +38,7 @@ fn detect_backend_parses_schemes_and_rejects_unknown() {
 
 #[tokio::test]
 async fn sqlite_migrations_apply_cleanly_and_are_idempotent() {
-    let db = Database::connect("sqlite::memory:").await.unwrap();
+    let db = Database::connect("sqlite::memory:", None).await.unwrap();
     assert_eq!(db.backend_name(), "SQLite");
 
     db.run_migrations().await.unwrap();
@@ -109,7 +109,7 @@ async fn sqlite_file_creates_parent_directory_and_enforces_checks() {
     let db_path = dir.0.join("nested:memory:").join("biblizap.db");
     let url = format!("sqlite://{}", db_path.display());
 
-    let db = Database::connect(&url).await.unwrap();
+    let db = Database::connect(&url, None).await.unwrap();
     db.run_migrations().await.unwrap();
     assert!(db_path.exists());
 

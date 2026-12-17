@@ -119,7 +119,7 @@ async fn insert_api_error_records_endpoint_status_and_metadata(
 
 #[tokio::test]
 async fn sqlite_insert_api_error_records_endpoint_status_and_metadata() {
-    let db = crate::db::Database::connect("sqlite::memory:")
+    let db = crate::db::Database::connect("sqlite::memory:", None)
         .await
         .unwrap();
     db.run_migrations().await.unwrap();
@@ -159,7 +159,7 @@ async fn sqlite_insert_api_error_records_endpoint_status_and_metadata() {
 
 #[tokio::test]
 async fn sqlite_insert_search_success_records_metadata_and_country() {
-    let db = crate::db::Database::connect("sqlite::memory:")
+    let db = crate::db::Database::connect("sqlite::memory:", None)
         .await
         .unwrap();
     db.run_migrations().await.unwrap();

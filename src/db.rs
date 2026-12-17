@@ -80,18 +80,16 @@ pub enum Database {
 }
 
 impl Database {
-    pub async fn connect(url: &str) -> Result<Self, DatabaseError> {
-        Self::connect_with_max_connections(url, DEFAULT_POSTGRES_MAX_CONNECTIONS).await
-    }
-
-    pub async fn connect_with_max_connections(
+    pub async fn connect(
         url: &str,
-        postgres_max_connections: u32,
+        postgres_max_connections: Option<u32>,
     ) -> Result<Self, DatabaseError> {
         match detect_backend(url)? {
             DatabaseBackendKind::Postgres => {
                 let pool = PgPoolOptions::new()
-                    .max_connections(postgres_max_connections)
+                    .max_connections(
+                        postgres_max_connections.unwrap_or(DEFAULT_POSTGRES_MAX_CONNECTIONS),
+                    )
                     .connect(url)
                     .await
                     .map_err(DatabaseError::Connect)?;

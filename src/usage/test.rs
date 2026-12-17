@@ -80,7 +80,7 @@ async fn db_get_daily_usage_groups_by_day_and_country(
 
 #[tokio::test]
 async fn sqlite_db_get_daily_usage_groups_by_day_and_country() {
-    let db = crate::db::Database::connect("sqlite::memory:")
+    let db = crate::db::Database::connect("sqlite::memory:", None)
         .await
         .unwrap();
     db.run_migrations().await.unwrap();
