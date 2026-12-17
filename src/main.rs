@@ -154,7 +154,7 @@ async fn main() -> std::io::Result<()> {
     let worker_count = num_cpus::get() * 4 * 2;
 
     // Single database shared between tracking/corpora and optional Lens cache.
-    let database = Database::connect(&database_url, worker_count as u32)
+    let database = Database::connect_with_max_connections(&database_url, worker_count as u32)
         .await
         .unwrap_or_else(|e| {
             tracing::error!("Unable to connect to database: {e}");

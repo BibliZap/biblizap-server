@@ -25,13 +25,20 @@ fn detect_backend_parses_schemes_and_rejects_unknown() {
         DatabaseBackendKind::Sqlite
     );
 
-    assert!(detect_backend("mysql://localhost/biblizap").is_err());
-    assert!(detect_backend("biblizap.db").is_err());
+    let mysql_err = detect_backend("mysql://alice:supersecret@localhost/biblizap").unwrap_err();
+    let msg = mysql_err.to_string();
+    assert!(msg.contains("mysql://"), "unexpected message: {msg}");
+    assert!(!msg.contains("supersecret"), "password leaked: {msg}");
+    assert!(!msg.contains("alice"), "username leaked: {msg}");
+
+    let bare_err = detect_backend("alice:supersecret@biblizap.db").unwrap_err();
+    assert!(!bare_err.to_string().contains("supersecret"));
+    assert!(!bare_err.to_string().contains("alice"));
 }
 
 #[tokio::test]
 async fn sqlite_migrations_apply_cleanly_and_are_idempotent() {
-    let db = Database::connect("sqlite::memory:", 4).await.unwrap();
+    let db = Database::connect("sqlite::memory:").await.unwrap();
     assert_eq!(db.backend_name(), "SQLite");
 
     db.run_migrations().await.unwrap();
@@ -84,17 +91,25 @@ async fn sqlite_migrations_apply_cleanly_and_are_idempotent() {
 
 #[tokio::test]
 async fn sqlite_file_creates_parent_directory_and_enforces_checks() {
-    let dir = std::env::temp_dir().join(format!(
+    struct TempDirGuard(std::path::PathBuf);
+    impl Drop for TempDirGuard {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    let dir = TempDirGuard(std::env::temp_dir().join(format!(
         "biblizap-sqlite-test-{}",
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
             .as_nanos()
-    ));
-    let db_path = dir.join("nested").join("biblizap.db");
+    )));
+    // Include `:memory:` in the directory name to verify file URLs are not misclassified.
+    let db_path = dir.0.join("nested:memory:").join("biblizap.db");
     let url = format!("sqlite://{}", db_path.display());
 
-    let db = Database::connect(&url, 4).await.unwrap();
+    let db = Database::connect(&url).await.unwrap();
     db.run_migrations().await.unwrap();
     assert!(db_path.exists());
 
@@ -110,9 +125,6 @@ async fn sqlite_file_creates_parent_directory_and_enforces_checks() {
         .is_err(),
         "lowercase country_code must fail CHECK constraint"
     );
-
-    drop(db);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[sqlx::test(migrations = false)]

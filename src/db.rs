@@ -12,6 +12,9 @@ use thiserror::Error;
 /// Default local SQLite database used when no `database_url` is configured.
 pub const DEFAULT_DATABASE_URL: &str = "sqlite://biblizap.db";
 
+const DEFAULT_POSTGRES_MAX_CONNECTIONS: u32 = 10;
+const DEFAULT_SQLITE_FILE_MAX_CONNECTIONS: u32 = 4;
+
 static POSTGRES_MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
 static SQLITE_MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations_sqlite");
 
@@ -23,7 +26,7 @@ pub enum DatabaseBackendKind {
 
 #[derive(Debug, Error)]
 pub enum DatabaseError {
-    #[error("Unsupported database URL scheme in '{0}'; expected sqlite:... or postgres://...")]
+    #[error("Unsupported database URL ({0}); expected sqlite:... or postgres://...")]
     UnsupportedUrl(String),
     #[error("Invalid SQLite database URL: {0}")]
     InvalidSqliteOptions(#[source] sqlx::Error),
@@ -41,18 +44,32 @@ pub enum DatabaseError {
     Cache(#[from] LensError),
 }
 
+fn describe_url_scheme(url: &str) -> String {
+    if let Some((scheme, _)) = url.split_once("://")
+        && !scheme.is_empty()
+        && scheme
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'-' | b'.'))
+    {
+        return format!("scheme '{scheme}://'");
+    }
+    "missing or unrecognized scheme".to_string()
+}
+
 pub fn detect_backend(url: &str) -> Result<DatabaseBackendKind, DatabaseError> {
     if url.starts_with("postgres://") || url.starts_with("postgresql://") {
         Ok(DatabaseBackendKind::Postgres)
-    } else if url.starts_with("sqlite://") || url.starts_with("sqlite:") {
+    } else if url.starts_with("sqlite:") {
         Ok(DatabaseBackendKind::Sqlite)
     } else {
-        Err(DatabaseError::UnsupportedUrl(url.to_string()))
+        Err(DatabaseError::UnsupportedUrl(describe_url_scheme(url)))
     }
 }
 
 fn is_sqlite_memory(url: &str, options: &SqliteConnectOptions) -> bool {
-    url.contains(":memory:") || options.get_filename() == Path::new(":memory:")
+    options.get_filename() == Path::new(":memory:")
+        || url == "sqlite::memory:"
+        || url.starts_with("sqlite::memory:?")
 }
 
 /// Unified application and cache database handle selecting PostgreSQL or SQLite at runtime.
@@ -63,7 +80,14 @@ pub enum Database {
 }
 
 impl Database {
-    pub async fn connect(url: &str, postgres_max_connections: u32) -> Result<Self, DatabaseError> {
+    pub async fn connect(url: &str) -> Result<Self, DatabaseError> {
+        Self::connect_with_max_connections(url, DEFAULT_POSTGRES_MAX_CONNECTIONS).await
+    }
+
+    pub async fn connect_with_max_connections(
+        url: &str,
+        postgres_max_connections: u32,
+    ) -> Result<Self, DatabaseError> {
         match detect_backend(url)? {
             DatabaseBackendKind::Postgres => {
                 let pool = PgPoolOptions::new()
@@ -102,7 +126,11 @@ impl Database {
                     .pragma("cache_size", "-64000");
 
                 // Keep a single connection for `:memory:` so migrations and queries share one DB.
-                let max_connections = if is_memory { 1 } else { 4 };
+                let max_connections = if is_memory {
+                    1
+                } else {
+                    DEFAULT_SQLITE_FILE_MAX_CONNECTIONS
+                };
                 let pool = SqlitePoolOptions::new()
                     .max_connections(max_connections)
                     .connect_with(options)
