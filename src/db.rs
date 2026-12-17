@@ -132,9 +132,7 @@ impl Database {
             Self::Postgres(pool) => Ok(Arc::new(
                 PostgresBackend::from_migrated_pool(pool.clone()).await?,
             )),
-            Self::Sqlite(pool) => Ok(Arc::new(
-                SqliteBackend::from_migrated_pool(pool.clone()).await?,
-            )),
+            Self::Sqlite(pool) => Ok(Arc::new(SqliteBackend::from_migrated_pool(pool.clone()))),
         }
     }
 

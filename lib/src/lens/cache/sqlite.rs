@@ -580,12 +580,11 @@ impl SqliteBackend {
         Ok(Self { pool })
     }
 
-    /// Create a SQLite backend assuming cache tables were already provisioned
-    /// (for example by `sqlx::migrate!` in `biblizap-server`).
-    pub async fn from_migrated_pool(pool: SqlitePool) -> Result<Self, LensError> {
-        Self::optimize_sqlite(&pool).await?;
-
-        Ok(Self { pool })
+    /// Create a SQLite backend assuming cache tables and connection pragmas
+    /// were already configured by the caller (for example by `sqlx::migrate!`
+    /// and `SqliteConnectOptions` in `biblizap-server`).
+    pub fn from_migrated_pool(pool: SqlitePool) -> Self {
+        Self { pool }
     }
 
     /// Run database migrations (creates tables if they don't exist)
