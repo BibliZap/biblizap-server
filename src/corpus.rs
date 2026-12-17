@@ -4,6 +4,7 @@ use actix_web::{HttpResponse, ResponseError, http::StatusCode, web};
 
 use crate::AppConfig;
 use crate::common::{FormatQuery, serialized_response};
+use crate::db::Database;
 use crate::error::{BiblizapApiError, SerializationError, text_error_response};
 
 fn decode_hash_hex(raw: &str) -> Result<[u8; 32], CorpusError> {
@@ -13,9 +14,9 @@ fn decode_hash_hex(raw: &str) -> Result<[u8; 32], CorpusError> {
         .ok_or(CorpusError::InvalidHash)
 }
 
-async fn load_corpus_by_hex(pool: &sqlx::PgPool, hash_hex: &str) -> Result<Corpus, CorpusError> {
+async fn load_corpus_by_hex(db: &Database, hash_hex: &str) -> Result<Corpus, CorpusError> {
     let hash_bytes = decode_hash_hex(hash_hex)?;
-    Corpus::load_from_database(pool, &hash_bytes)
+    Corpus::load_from_database(db, &hash_bytes)
         .await
         .map_err(|err| match err {
             CorpusError::DatabaseError(sqlx::Error::RowNotFound) => CorpusError::NotFound,
@@ -28,7 +29,7 @@ pub async fn upload_corpus(
     config: web::Data<AppConfig>,
 ) -> Result<HttpResponse, CorpusError> {
     let corpus = Corpus::from_flat_string(&req_body);
-    let hash = corpus.save_to_database(&config.database_pool).await?;
+    let hash = corpus.save_to_database(&config.database).await?;
     Ok(HttpResponse::Ok().body(hex::encode(hash)))
 }
 
@@ -36,7 +37,7 @@ pub async fn download_corpus(
     path: web::Path<String>,
     config: web::Data<AppConfig>,
 ) -> Result<HttpResponse, CorpusError> {
-    let corpus = load_corpus_by_hex(&config.database_pool, path.as_str()).await?;
+    let corpus = load_corpus_by_hex(&config.database, path.as_str()).await?;
     Ok(HttpResponse::Ok().body(corpus.to_flat_string()))
 }
 
@@ -45,7 +46,7 @@ pub async fn enrich_corpus(
     query: web::Query<FormatQuery>,
     config: web::Data<AppConfig>,
 ) -> Result<HttpResponse, CorpusError> {
-    let corpus = load_corpus_by_hex(&config.database_pool, path.as_str()).await?;
+    let corpus = load_corpus_by_hex(&config.database, path.as_str()).await?;
     let id_strings: Vec<String> = corpus.into();
     let doi_strs: Vec<&str> = id_strings.iter().map(String::as_str).collect();
 
@@ -140,13 +141,13 @@ impl ResponseError for CorpusError {
 /// Loads the DOI identifiers stored in exclusion corpora. The search result
 /// filter is DOI-based, matching the identifiers extracted from RIS/NBIB files.
 pub async fn load_excluded_dois(
-    pool: &sqlx::PgPool,
+    db: &Database,
     hashes: &[String],
 ) -> Result<HashSet<String>, CorpusError> {
     let mut excluded = HashSet::new();
     for hash_hex in hashes {
         let hash = decode_hash_hex(hash_hex).map_err(|_| CorpusError::InvalidExclusionHash)?;
-        let corpus = match Corpus::load_from_database(pool, &hash).await {
+        let corpus = match Corpus::load_from_database(db, &hash).await {
             Ok(corpus) => corpus,
             Err(CorpusError::DatabaseError(sqlx::Error::RowNotFound)) => {
                 return Err(CorpusError::ExclusionCorpusNotFound);
@@ -241,41 +242,92 @@ impl From<Corpus> for Vec<String> {
     }
 }
 
-impl Corpus {
-    pub async fn save_to_database(&self, pool: &sqlx::PgPool) -> Result<[u8; 32], CorpusError> {
-        let hash = self.sha256();
-        let compressed_blob = self.compress()?;
-        let _ = sqlx::query!(
-            r#"
+async fn pg_save_corpus(
+    pool: &sqlx::PgPool,
+    hash: &[u8; 32],
+    compressed_blob: &[u8],
+) -> Result<(), sqlx::Error> {
+    let _ = sqlx::query!(
+        r#"
             INSERT INTO bbz_corpora (hash, data)
             VALUES ($1, $2)
             ON CONFLICT (hash) DO NOTHING
             "#,
-            &hash,
-            &compressed_blob
-        )
-        .execute(pool)
-        .await?;
+        hash,
+        compressed_blob
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
 
-        Ok(hash)
-    }
-
-    pub async fn load_from_database(
-        pool: &sqlx::PgPool,
-        hash: &[u8; 32],
-    ) -> Result<Self, CorpusError> {
-        let record = sqlx::query!(
-            r#"
+async fn pg_load_corpus(pool: &sqlx::PgPool, hash: &[u8; 32]) -> Result<Vec<u8>, sqlx::Error> {
+    let record = sqlx::query!(
+        r#"
             SELECT data
             FROM bbz_corpora
             WHERE hash = $1
             "#,
-            hash
-        )
-        .fetch_one(pool)
-        .await?;
+        hash
+    )
+    .fetch_one(pool)
+    .await?;
+    Ok(record.data)
+}
 
-        let compressed_blob = record.data;
+async fn sqlite_save_corpus(
+    pool: &sqlx::SqlitePool,
+    hash: &[u8; 32],
+    compressed_blob: &[u8],
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        r#"
+        INSERT INTO bbz_corpora (hash, data)
+        VALUES (?1, ?2)
+        ON CONFLICT (hash) DO NOTHING
+        "#,
+    )
+    .bind(hash.as_slice())
+    .bind(compressed_blob)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+async fn sqlite_load_corpus(
+    pool: &sqlx::SqlitePool,
+    hash: &[u8; 32],
+) -> Result<Vec<u8>, sqlx::Error> {
+    sqlx::query_scalar::<_, Vec<u8>>(
+        r#"
+        SELECT data
+        FROM bbz_corpora
+        WHERE hash = ?1
+        "#,
+    )
+    .bind(hash.as_slice())
+    .fetch_one(pool)
+    .await
+}
+
+impl Corpus {
+    pub async fn save_to_database(&self, db: &Database) -> Result<[u8; 32], CorpusError> {
+        let hash = self.sha256();
+        let compressed_blob = self.compress()?;
+        match db {
+            Database::Postgres(pool) => pg_save_corpus(pool, &hash, &compressed_blob).await?,
+            Database::Sqlite(pool) => sqlite_save_corpus(pool, &hash, &compressed_blob).await?,
+        }
+
+        Ok(hash)
+    }
+
+    pub async fn load_from_database(db: &Database, hash: &[u8; 32]) -> Result<Self, CorpusError> {
+        let compressed_blob = match db {
+            Database::Postgres(pool) => pg_load_corpus(pool, hash).await?,
+            Database::Sqlite(pool) => sqlite_load_corpus(pool, hash).await?,
+        };
+
         let decompressed_data = zstd::stream::decode_all(&compressed_blob[..])?;
         let flat_string = String::from_utf8(decompressed_data).map_err(|e| {
             CorpusError::CompressionError(std::io::Error::new(std::io::ErrorKind::InvalidData, e))

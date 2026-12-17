@@ -22,7 +22,7 @@ actix-web = { version = "4.23.1", default-features = false, features = [
     "unicode",
 ] }
 actix-web-static-files = { version = "4.1", features = ["static-files-03"] }
-biblizap-rs = { path = "lib", version = "1.2.2", features = ["cache-postgres"] }
+biblizap-rs = { path = "lib", version = "1.2.2", features = ["cache-postgres", "cache-sqlite"] }
 clap = { version = "4.6.10", features = ["derive"] }
 color-print = "0.3.7"
 config = { version = "0.15.27", features = ["toml"] }
@@ -39,6 +39,7 @@ sha2 = "0.11.2"
 sqlx = { version = "0.9", features = [
     "runtime-tokio",
     "postgres",
+    "sqlite",
     "macros",
     "migrate",
     "uuid",

@@ -7,7 +7,7 @@ edition = "2024"
 
 [features]
 default = []
-# Cache features are mutually exclusive - use either cache-sqlite OR cache-postgres, not both
+# Cache features can be enabled individually or together for runtime backend selection
 cache-sqlite = ["sqlx", "sqlx/sqlite"]
 cache-postgres = ["sqlx", "sqlx/postgres"]
 

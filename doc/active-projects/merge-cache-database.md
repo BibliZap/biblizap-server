@@ -14,13 +14,10 @@ Simplify configuration, deployment, and self-hosting by collapsing the server's 
 
 ## Steps
 
-1. **Unified Single PostgreSQL Database (`migrations/006_cache_tables.sql`, `lib/src/lens/cache/postgres.rs`, `src/main.rs`, `src/snowball.rs`, `src/corpus.rs`, `src/health.rs`, config/install)**
-   - Add `migrations/006_cache_tables.sql` and `PostgresBackend::from_migrated_pool(pool)` (runs `ANALYZE`, skips duplicate DDL) while keeping `postgres.rs` queries as plain static SQL strings.
-   - Remove `cache_backend_url` / `cache_database_pool` from `AppConfig`, CLI flags, `health`, `biblizap.example.toml`, `install.sh`, and `README.md`.
-   - Add `-d, --database-url` and `--no-cache` (`use_cache` config option) and wire `AppConfig::cache() -> Option<&dyn CacheBackend>` into `snowball` and `corpus`.
-   - Verify with `./scripts/ci.sh` and `#[sqlx::test]`.
+1. **Unified Single PostgreSQL Database — Done (`f529f2a`)**
+   - Added `migrations/006_cache_tables.sql` and `PostgresBackend::from_migrated_pool(pool)`.
+   - Removed `cache_backend_url` / `cache_database_pool` and added `-d, --database-url` and `--no-cache` (`use_cache` config option).
 
-2. **Pluggable Storage Backend (PostgreSQL / SQLite) + Default to SQLite**
-   - Add `SqliteBackend::from_pool(SqlitePool)` / `from_migrated_pool(SqlitePool)` in `lib/src/lens/cache/sqlite.rs` (configuring `create_if_missing`, WAL, `busy_timeout`, and per-connection pragmas) so tracking and cache share one `SqlitePool` cleanly.
-   - Extract an app storage interface (for tracking, daily usage, corpora, and health) with both a PostgreSQL implementation (preserving `migrations/` and `.sqlx` offline checks) and a SQLite implementation (`migrations_sqlite/` via `sqlx::migrate!`).
-   - Select backend at startup from `database_url`, defaulting to a local SQLite database file when no URL is configured.
+2. **Pluggable Storage Backend (PostgreSQL / SQLite) + Default to SQLite — Done (pending review)**
+   - Added `SqliteBackend::from_pool` / `from_migrated_pool` in `lib/src/lens/cache/sqlite.rs`.
+   - Added `Database` backend abstraction (`src/db.rs`) + `migrations_sqlite/` (`sqlx::migrate!`), preserving `.sqlx` offline checks on PostgreSQL and supporting runtime SQLite/PostgreSQL selection defaulting to `sqlite://biblizap.db`.

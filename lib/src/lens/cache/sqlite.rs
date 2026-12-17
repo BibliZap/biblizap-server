@@ -569,7 +569,20 @@ impl SqliteBackend {
     /// ```
     pub async fn from_url(url: &str) -> Result<Self, LensError> {
         let pool = SqlitePool::connect(url).await?;
+        Self::from_pool(pool).await
+    }
+
+    /// Create a new SQLite backend from a pre-configured connection pool.
+    pub async fn from_pool(pool: SqlitePool) -> Result<Self, LensError> {
         Self::run_migrations(&pool).await?;
+        Self::optimize_sqlite(&pool).await?;
+
+        Ok(Self { pool })
+    }
+
+    /// Create a SQLite backend assuming cache tables were already provisioned
+    /// (for example by `sqlx::migrate!` in `biblizap-server`).
+    pub async fn from_migrated_pool(pool: SqlitePool) -> Result<Self, LensError> {
         Self::optimize_sqlite(&pool).await?;
 
         Ok(Self { pool })

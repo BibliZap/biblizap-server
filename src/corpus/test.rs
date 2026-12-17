@@ -73,10 +73,34 @@ fn serialize_deserialize_roundtrip() {
 
 #[sqlx::test]
 fn database_roundtrip(pool: sqlx::PgPool) -> Result<(), CorpusError> {
+    let db = crate::db::Database::Postgres(pool);
     let original = make(&["10.1016/j.cell.2020", "10.1038/s41586-021"]);
-    let hash = original.save_to_database(&pool).await?;
-    let loaded = Corpus::load_from_database(&pool, &hash).await?;
+    let hash = original.save_to_database(&db).await?;
+    let loaded = Corpus::load_from_database(&db, &hash).await?;
     assert_eq!(original.sha256(), loaded.sha256());
+    Ok(())
+}
+
+#[tokio::test]
+async fn sqlite_database_roundtrip() -> Result<(), CorpusError> {
+    let db = crate::db::Database::connect("sqlite::memory:", 1)
+        .await
+        .unwrap();
+    db.run_migrations().await.unwrap();
+
+    let original = make(&["10.1016/j.cell.2020", "10.1038/s41586-021"]);
+    let hash = original.save_to_database(&db).await?;
+    // Duplicate save must be idempotent (`ON CONFLICT DO NOTHING`).
+    assert_eq!(original.save_to_database(&db).await?, hash);
+
+    let loaded = Corpus::load_from_database(&db, &hash).await?;
+    assert_eq!(original.sha256(), loaded.sha256());
+
+    let missing_hash = [0u8; 32];
+    assert!(matches!(
+        Corpus::load_from_database(&db, &missing_hash).await,
+        Err(CorpusError::DatabaseError(sqlx::Error::RowNotFound))
+    ));
     Ok(())
 }
 

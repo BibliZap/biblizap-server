@@ -486,7 +486,7 @@ async fn test_concurrent_fetch_coordination() -> Result<(), LensError> {
             for _ in 0..20 {
                 tokio::time::sleep(std::time::Duration::from_millis(10)).await;
                 let cached = backend2
-                    .get_references(&[id1_clone2.clone()])
+                    .get_references(std::slice::from_ref(&id1_clone2))
                     .await
                     .unwrap();
                 if cached.contains_key(&id1_clone2) {
@@ -510,7 +510,7 @@ async fn test_concurrent_fetch_coordination() -> Result<(), LensError> {
     );
 
     // Verify data is in cache
-    let cached = backend.get_references(&[id1.clone()]).await?;
+    let cached = backend.get_references(std::slice::from_ref(&id1)).await?;
     assert_eq!(cached.get(&id1).unwrap(), &refs);
 
     // Verify no pending marks remain

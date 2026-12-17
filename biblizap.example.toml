@@ -13,6 +13,8 @@
 
 # To set the Lens API key and database in this file, uncomment and replace the values below.
 # Make sure this file is readable only by the owner (chmod 600) if it contains secrets.
-# lens_api_key = "REPLACE_WITH_YOUR_LENS_API_KEY"
+# When `database_url` is omitted, BibliZap defaults to a local SQLite database (`sqlite://biblizap.db`).
+# lens_api_key = "REPLACE_WITH_YOUR_LENS_KEY"
+# database_url = "sqlite://biblizap.db"
 # database_url = "postgres://biblizap:password@localhost/biblizap"
 # use_cache = true

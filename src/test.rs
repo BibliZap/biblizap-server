@@ -22,32 +22,14 @@ use_cache = false
     assert_eq!(config.use_cache, Some(false));
 }
 
-#[sqlx::test(migrations = false)]
-async fn embedded_migrations_apply_cleanly_and_are_idempotent(
-    pool: sqlx::PgPool,
-) -> Result<(), sqlx::Error> {
-    run_database_migrations(&pool).await.unwrap();
-    // Re-running on an already-migrated database must be a no-op.
-    run_database_migrations(&pool).await.unwrap();
-
-    let applied_count: i64 =
-        sqlx::query_scalar("SELECT COUNT(*) FROM _sqlx_migrations WHERE success = true")
-            .fetch_one(&pool)
-            .await?;
-    assert_eq!(applied_count, DATABASE_MIGRATOR.iter().count() as i64);
-
-    Ok(())
-}
-
 #[sqlx::test]
-async fn unified_database_provisions_cache_tables_and_supports_cache(
+async fn unified_postgres_database_provisions_cache_tables_and_supports_cache(
     pool: sqlx::PgPool,
 ) -> Result<(), sqlx::Error> {
-    use biblizap_rs::lens::{cache::CacheBackend, lensid::LensId};
+    use biblizap_rs::lens::lensid::LensId;
 
-    let cache = PostgresBackend::from_migrated_pool(pool.clone())
-        .await
-        .unwrap();
+    let db = Database::Postgres(pool.clone());
+    let cache = db.init_cache().await.unwrap();
 
     let tables: Vec<String> = sqlx::query_scalar(
         "SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename",

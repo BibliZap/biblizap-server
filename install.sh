@@ -142,11 +142,18 @@ prompt_required() {
 prompt_secret() {
 	local variable_name=$1
 	local prompt=$2
+	local default_value=${3:-}
 	local value
 
 	while true; do
-		read -r -s -p "$prompt: " value
-		echo
+		if [ -n "$default_value" ]; then
+			read -r -s -p "$prompt [$default_value]: " value
+			echo
+			value=${value:-$default_value}
+		else
+			read -r -s -p "$prompt: " value
+			echo
+		fi
 		if [ -n "$value" ]; then
 			printf -v "$variable_name" '%s' "$value"
 			return
@@ -187,7 +194,7 @@ write_configuration() {
 	prompt_required BIND_ADDRESS "Bind address" "127.0.0.1"
 	prompt_port PORT "HTTP port" "35642"
 	prompt_secret LENS_API_KEY "Lens API key"
-	prompt_secret DATABASE_URL "PostgreSQL URL"
+	prompt_secret DATABASE_URL "Database URL (sqlite:// or postgres://)" "sqlite:///var/lib/biblizap/biblizap.db"
 
 	toml_escape "$BIND_ADDRESS"; BIND_ADDRESS_TOML=$REPLY
 	toml_escape "$LENS_API_KEY"; LENS_API_KEY_TOML=$REPLY

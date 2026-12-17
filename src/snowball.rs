@@ -1,5 +1,6 @@
 use crate::common::{FormatQuery, epoch_ms, is_valid_id, serialized_response};
 use crate::corpus;
+use crate::db::Database;
 use crate::error::{BiblizapApiError, SerializationError, text_error_response};
 use crate::geoip;
 use crate::tracking;
@@ -111,7 +112,7 @@ async fn handle_request(
     req_body: &str,
     lens_api_key: &str,
     cache_backend: Option<&dyn CacheBackend>,
-    database_pool: &sqlx::PgPool,
+    database: &Database,
 ) -> Result<Vec<biblizap_rs::Article>, SnowballError> {
     let parameters = serde_json::from_str::<SnowballParameters>(req_body)?;
     tracing::info!("Received request: {parameters:?}");
@@ -133,7 +134,7 @@ async fn handle_request(
         }
     }
     let excluded_dois =
-        corpus::load_excluded_dois(database_pool, &parameters.exclude_corpus_hashes).await?;
+        corpus::load_excluded_dois(database, &parameters.exclude_corpus_hashes).await?;
     let snowball = biblizap_rs::snowball_with_exclusions(
         &parameters.input_id_list,
         parameters.depth.clamp(1, 2),
@@ -172,7 +173,7 @@ pub async fn snowball_request(
         &req_body,
         &config.lens_api_key,
         config.cache(),
-        &config.database_pool,
+        &config.database,
     )
     .await?;
     let article_count = articles.len();
@@ -196,7 +197,7 @@ pub async fn snowball_request(
         request_completed_ms,
         request_inputs,
         country_code,
-        config.database_pool.clone(),
+        config.database.clone(),
     );
     tracing::info!(
         "Request completed successfully ({article_count} articles, {:?})",

@@ -10,9 +10,10 @@ use serde_json::{Value, json};
 use sqlx::Row as _;
 use tracing_subscriber::fmt::MakeWriter;
 
-use super::{RequestInputs, RequestTiming, api_boundary, insert_api_error};
+use super::{RequestInputs, RequestTiming, api_boundary, insert_api_error, insert_search_success};
 use crate::common::FormatQuery;
 use crate::corpus::CorpusError;
+use crate::geoip::CountryCode;
 use crate::snowball::SnowballError;
 use crate::usage::UsageError;
 
@@ -50,6 +51,8 @@ impl SharedLogBuffer {
 async fn insert_api_error_records_endpoint_status_and_metadata(
     pool: sqlx::PgPool,
 ) -> Result<(), sqlx::Error> {
+    let db = crate::db::Database::Postgres(pool.clone());
+
     insert_api_error(
         "/api",
         400,
@@ -59,7 +62,7 @@ async fn insert_api_error_records_endpoint_status_and_metadata(
             completed_ms: 1_050,
         },
         Some(json!({"input_id_list": ["10.1234/abc"]})),
-        &pool,
+        &db,
     )
     .await;
 
@@ -72,7 +75,7 @@ async fn insert_api_error_records_endpoint_status_and_metadata(
             completed_ms: 2_075,
         },
         None,
-        &pool,
+        &db,
     )
     .await;
 
@@ -112,6 +115,96 @@ async fn insert_api_error_records_endpoint_status_and_metadata(
     assert!(meta1["request"].is_null());
 
     Ok(())
+}
+
+#[tokio::test]
+async fn sqlite_insert_api_error_records_endpoint_status_and_metadata() {
+    let db = crate::db::Database::connect("sqlite::memory:", 1)
+        .await
+        .unwrap();
+    db.run_migrations().await.unwrap();
+
+    insert_api_error(
+        "/api",
+        400,
+        "Invalid request: missing field `depth`",
+        RequestTiming {
+            started_ms: 1_000,
+            completed_ms: 1_050,
+        },
+        Some(json!({"input_id_list": ["10.1234/abc"]})),
+        &db,
+    )
+    .await;
+
+    let crate::db::Database::Sqlite(pool) = &db else {
+        panic!("expected SQLite database");
+    };
+    let row = sqlx::query(
+        "SELECT event_type, endpoint, request_started_ms, request_completed_ms, metadata FROM bbz_events",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap();
+
+    assert_eq!(row.get::<String, _>("event_type"), "api_error");
+    assert_eq!(row.get::<String, _>("endpoint"), "/api");
+    assert_eq!(row.get::<i64, _>("request_started_ms"), 1_000);
+    assert_eq!(row.get::<i64, _>("request_completed_ms"), 1_050);
+    let meta: Value = serde_json::from_str(&row.get::<String, _>("metadata")).unwrap();
+    assert_eq!(meta["status"], 400);
+    assert_eq!(meta["error"], "Invalid request: missing field `depth`");
+    assert_eq!(meta["request"]["input_id_list"][0], "10.1234/abc");
+}
+
+#[tokio::test]
+async fn sqlite_insert_search_success_records_metadata_and_country() {
+    let db = crate::db::Database::connect("sqlite::memory:", 1)
+        .await
+        .unwrap();
+    db.run_migrations().await.unwrap();
+
+    insert_search_success(
+        12,
+        1_000,
+        1_250,
+        Some(json!({"depth": 1})),
+        Some(CountryCode::parse("FR").unwrap()),
+        &db,
+    )
+    .await;
+
+    insert_search_success(3, 2_000, 2_100, None, None, &db).await;
+
+    let crate::db::Database::Sqlite(pool) = &db else {
+        panic!("expected SQLite database");
+    };
+    let rows = sqlx::query(
+        r#"
+        SELECT event_type, endpoint, request_started_ms, request_completed_ms, metadata, country_code
+        FROM bbz_events
+        ORDER BY request_started_ms ASC
+        "#,
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap();
+
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].get::<String, _>("event_type"), "search_success");
+    assert_eq!(rows[0].get::<String, _>("endpoint"), "/api");
+    assert_eq!(
+        rows[0].get::<Option<String>, _>("country_code").as_deref(),
+        Some("FR")
+    );
+    let meta0: Value = serde_json::from_str(&rows[0].get::<String, _>("metadata")).unwrap();
+    assert_eq!(meta0["result_count"], 12);
+    assert_eq!(meta0["request"]["depth"], 1);
+
+    assert_eq!(rows[1].get::<Option<String>, _>("country_code"), None);
+    let meta1: Value = serde_json::from_str(&rows[1].get::<String, _>("metadata")).unwrap();
+    assert_eq!(meta1["result_count"], 3);
+    assert!(meta1["request"].is_null());
 }
 
 #[actix_web::test]

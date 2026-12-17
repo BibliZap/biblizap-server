@@ -1,13 +1,15 @@
 use actix_web::{App, HttpServer, web};
 use actix_web_static_files::ResourceFiles;
-use biblizap_rs::lens::cache::{CacheBackend, postgres::PostgresBackend};
+use biblizap_rs::lens::cache::CacheBackend;
 use config as conf;
 use serde::Deserialize;
 use std::env;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 mod common;
 mod corpus;
+mod db;
 mod error;
 mod geoip;
 mod health;
@@ -17,30 +19,22 @@ mod tracking;
 mod upload_limit;
 mod usage;
 
+use db::{DEFAULT_DATABASE_URL, Database};
 use snowball::snowball_request;
 
 // Includes the generated code for static files (frontend build).
 include!(concat!(env!("OUT_DIR"), "/generated.rs"));
 
-// Embeds SQL files from `./migrations` into the binary at compile time (`migrations/` is not needed at runtime).
-static DATABASE_MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
-
-async fn run_database_migrations(pool: &sqlx::PgPool) -> Result<(), sqlx::migrate::MigrateError> {
-    DATABASE_MIGRATOR.run(pool).await
-}
-
 /// Application configuration holding necessary secrets/settings.
 struct AppConfig {
     lens_api_key: String,
-    cache_backend: Option<PostgresBackend>,
-    database_pool: sqlx::PgPool,
+    cache_backend: Option<Arc<dyn CacheBackend>>,
+    database: Database,
 }
 
 impl AppConfig {
     pub(crate) fn cache(&self) -> Option<&dyn CacheBackend> {
-        self.cache_backend
-            .as_ref()
-            .map(|backend| backend as &dyn CacheBackend)
+        self.cache_backend.as_deref()
     }
 }
 
@@ -140,12 +134,7 @@ async fn main() -> std::io::Result<()> {
         .clone()
         .or(file_cfg.database_url)
         .or_else(|| env::var("DATABASE_URL").ok())
-        .unwrap_or_else(|| {
-            tracing::error!(
-                "Database URL is required via CLI (--database-url), config file (database_url), BIBLIZAP_DATABASE_URL, or legacy DATABASE_URL"
-            );
-            std::process::exit(1);
-        });
+        .unwrap_or_else(|| DEFAULT_DATABASE_URL.to_string());
 
     let openalex_dump_path = args
         .openalex_dump_path
@@ -164,39 +153,28 @@ async fn main() -> std::io::Result<()> {
     // For heavy IO workload with 4 workers per CPU
     let worker_count = num_cpus::get() * 4 * 2;
 
-    // Single database pool shared between tracking/corpora and optional Lens cache.
-    let database_pool = sqlx::postgres::PgPoolOptions::new()
-        .max_connections(worker_count as u32)
-        .connect(&database_url)
+    // Single database shared between tracking/corpora and optional Lens cache.
+    let database = Database::connect(&database_url, worker_count as u32)
         .await
         .unwrap_or_else(|e| {
             tracing::error!("Unable to connect to database: {e}");
             std::process::exit(1);
         });
 
-    tracing::info!(
-        "Connected to database with {} max connections",
-        worker_count
-    );
+    tracing::info!("Connected to {} database", database.backend_name());
 
-    run_database_migrations(&database_pool)
-        .await
-        .unwrap_or_else(|e| {
-            tracing::error!("Unable to apply database migrations: {e}");
-            std::process::exit(1);
-        });
-    tracing::info!("Applied database migrations");
+    database.run_migrations().await.unwrap_or_else(|e| {
+        tracing::error!("Unable to apply database migrations: {e}");
+        std::process::exit(1);
+    });
+    tracing::info!("Applied {} database migrations", database.backend_name());
 
     let cache_backend = if use_cache {
-        let backend = biblizap_rs::lens::cache::postgres::PostgresBackend::from_migrated_pool(
-            database_pool.clone(),
-        )
-        .await
-        .unwrap_or_else(|e| {
+        let backend = database.init_cache().await.unwrap_or_else(|e| {
             tracing::error!("Unable to initialize Lens cache backend: {e}");
             std::process::exit(1);
         });
-        tracing::info!("Initialized Lens cache backend");
+        tracing::info!("Initialized {} Lens cache backend", database.backend_name());
         Some(backend)
     } else {
         tracing::info!("Lens cache disabled (--no-cache or use_cache = false)");
@@ -209,7 +187,7 @@ async fn main() -> std::io::Result<()> {
     let config = web::Data::new(AppConfig {
         lens_api_key,
         cache_backend,
-        database_pool,
+        database,
     });
 
     tracing::info!("Listening on http://{}:{}", bind_address, port);
@@ -300,7 +278,7 @@ struct Args {
     #[arg(short, long)]
     lens_api_key: Option<String>,
 
-    /// PostgreSQL database URL for application and cache tables (optional; can come from config or env)
+    /// Database URL (default: sqlite://biblizap.db; supports sqlite:... and postgres://...)
     #[arg(short, long)]
     database_url: Option<String>,
 
