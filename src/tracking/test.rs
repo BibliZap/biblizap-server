@@ -166,15 +166,27 @@ async fn sqlite_insert_search_success_records_metadata_and_country() {
 
     insert_search_success(
         12,
-        1_000,
-        1_250,
+        RequestTiming {
+            started_ms: 1_000,
+            completed_ms: 1_250,
+        },
         Some(json!({"depth": 1})),
         Some(CountryCode::parse("FR").unwrap()),
         &db,
     )
     .await;
 
-    insert_search_success(3, 2_000, 2_100, None, None, &db).await;
+    insert_search_success(
+        3,
+        RequestTiming {
+            started_ms: 2_000,
+            completed_ms: 2_100,
+        },
+        None,
+        None,
+        &db,
+    )
+    .await;
 
     let crate::db::Database::Sqlite(pool) = &db else {
         panic!("expected SQLite database");

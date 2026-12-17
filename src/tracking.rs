@@ -14,136 +14,6 @@ use crate::{AppConfig, common::epoch_ms, db::Database, geoip::CountryCode};
 /// boundary error tracking can attach them to `bbz_events` on failure.
 pub struct RequestInputs(pub Value);
 
-async fn pg_insert_search_success(
-    pool: &sqlx::PgPool,
-    request_started_ms: i64,
-    request_completed_ms: i64,
-    metadata: Value,
-    country_code: Option<CountryCode>,
-) -> Result<(), sqlx::Error> {
-    sqlx::query!(
-        r#"
-            INSERT INTO bbz_events (
-                event_type,
-                endpoint,
-                request_started_ms,
-                request_completed_ms,
-                metadata,
-                country_code
-            )
-            VALUES ($1, $2, $3, $4, $5, $6)
-            "#,
-        "search_success",
-        "/api",
-        request_started_ms,
-        request_completed_ms,
-        metadata,
-        country_code as _
-    )
-    .execute(pool)
-    .await?;
-    Ok(())
-}
-
-async fn sqlite_insert_event(
-    pool: &sqlx::SqlitePool,
-    event_type: &str,
-    endpoint: &str,
-    request_started_ms: i64,
-    request_completed_ms: i64,
-    metadata: Value,
-    country_code: Option<CountryCode>,
-) -> Result<(), sqlx::Error> {
-    let metadata_json = metadata.to_string();
-    sqlx::query(
-        r#"
-        INSERT INTO bbz_events (
-            event_type,
-            endpoint,
-            request_started_ms,
-            request_completed_ms,
-            metadata,
-            country_code
-        )
-        VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-        "#,
-    )
-    .bind(event_type)
-    .bind(endpoint)
-    .bind(request_started_ms)
-    .bind(request_completed_ms)
-    .bind(metadata_json)
-    .bind(country_code)
-    .execute(pool)
-    .await?;
-    Ok(())
-}
-
-async fn insert_search_success(
-    article_count: usize,
-    request_started_ms: i64,
-    request_completed_ms: i64,
-    request_inputs: Option<Value>,
-    country_code: Option<CountryCode>,
-    db: &Database,
-) {
-    let metadata = serde_json::json!({
-        "request": request_inputs,
-        "result_count": article_count,
-    });
-
-    let result = match db {
-        Database::Postgres(pool) => {
-            pg_insert_search_success(
-                pool,
-                request_started_ms,
-                request_completed_ms,
-                metadata,
-                country_code,
-            )
-            .await
-        }
-        Database::Sqlite(pool) => {
-            sqlite_insert_event(
-                pool,
-                "search_success",
-                "/api",
-                request_started_ms,
-                request_completed_ms,
-                metadata,
-                country_code,
-            )
-            .await
-        }
-    };
-
-    if let Err(e) = result {
-        tracing::warn!("Failed to log event: {e}");
-    }
-}
-
-/// Logs a successful search event asynchronously.
-pub fn log_search_success(
-    article_count: usize,
-    request_started_ms: i64,
-    request_completed_ms: i64,
-    request_inputs: Option<Value>,
-    country_code: Option<CountryCode>,
-    db: Database,
-) {
-    tokio::spawn(async move {
-        insert_search_success(
-            article_count,
-            request_started_ms,
-            request_completed_ms,
-            request_inputs,
-            country_code,
-            &db,
-        )
-        .await;
-    });
-}
-
 #[derive(Clone, Copy)]
 struct RequestTiming {
     started_ms: i64,
@@ -169,11 +39,126 @@ impl RequestTiming {
     }
 }
 
-async fn pg_insert_api_error(
+async fn pg_insert_search_success(
+    pool: &sqlx::PgPool,
+    timing: RequestTiming,
+    metadata: Value,
+    country_code: Option<CountryCode>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        r#"
+            INSERT INTO bbz_events (
+                event_type,
+                endpoint,
+                request_started_ms,
+                request_completed_ms,
+                metadata,
+                country_code
+            )
+            VALUES ($1, $2, $3, $4, $5, $6)
+            "#,
+        "search_success",
+        "/api",
+        timing.started_ms,
+        timing.completed_ms,
+        metadata,
+        country_code as _
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+async fn sqlite_insert_event(
+    pool: &sqlx::SqlitePool,
+    event_type: &str,
     endpoint: &str,
     timing: RequestTiming,
     metadata: Value,
+    country_code: Option<CountryCode>,
+) -> Result<(), sqlx::Error> {
+    let metadata_json = metadata.to_string();
+    sqlx::query(
+        r#"
+        INSERT INTO bbz_events (
+            event_type,
+            endpoint,
+            request_started_ms,
+            request_completed_ms,
+            metadata,
+            country_code
+        )
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+        "#,
+    )
+    .bind(event_type)
+    .bind(endpoint)
+    .bind(timing.started_ms)
+    .bind(timing.completed_ms)
+    .bind(metadata_json)
+    .bind(country_code)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+async fn insert_search_success(
+    article_count: usize,
+    timing: RequestTiming,
+    request_inputs: Option<Value>,
+    country_code: Option<CountryCode>,
+    db: &Database,
+) {
+    let metadata = serde_json::json!({
+        "request": request_inputs,
+        "result_count": article_count,
+    });
+
+    let result = match db {
+        Database::Postgres(pool) => {
+            pg_insert_search_success(pool, timing, metadata, country_code).await
+        }
+        Database::Sqlite(pool) => {
+            sqlite_insert_event(
+                pool,
+                "search_success",
+                "/api",
+                timing,
+                metadata,
+                country_code,
+            )
+            .await
+        }
+    };
+
+    if let Err(e) = result {
+        tracing::warn!("Failed to log event: {e}");
+    }
+}
+
+/// Logs a successful search event asynchronously.
+pub fn log_search_success(
+    article_count: usize,
+    request_started_ms: i64,
+    request_completed_ms: i64,
+    request_inputs: Option<Value>,
+    country_code: Option<CountryCode>,
+    db: Database,
+) {
+    let timing = RequestTiming {
+        started_ms: request_started_ms,
+        completed_ms: request_completed_ms,
+    };
+    tokio::spawn(async move {
+        insert_search_success(article_count, timing, request_inputs, country_code, &db).await;
+    });
+}
+
+async fn pg_insert_api_error(
     pool: &sqlx::PgPool,
+    endpoint: &str,
+    timing: RequestTiming,
+    metadata: Value,
 ) -> Result<(), sqlx::Error> {
     sqlx::query!(
         r#"
@@ -212,18 +197,9 @@ async fn insert_api_error(
     });
 
     let result = match db {
-        Database::Postgres(pool) => pg_insert_api_error(endpoint, timing, metadata, pool).await,
+        Database::Postgres(pool) => pg_insert_api_error(pool, endpoint, timing, metadata).await,
         Database::Sqlite(pool) => {
-            sqlite_insert_event(
-                pool,
-                "api_error",
-                endpoint,
-                timing.started_ms,
-                timing.completed_ms,
-                metadata,
-                None,
-            )
-            .await
+            sqlite_insert_event(pool, "api_error", endpoint, timing, metadata, None).await
         }
     };
 

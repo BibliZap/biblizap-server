@@ -66,24 +66,6 @@ fn aggregate_daily_usage(
     usage_map
 }
 
-fn parse_sqlite_utc_date(date_str: &str) -> Result<time::Date, sqlx::Error> {
-    let mut parts = date_str.split('-');
-    let parsed = (|| -> Option<time::Date> {
-        let year: i32 = parts.next()?.parse().ok()?;
-        let month_num: u8 = parts.next()?.parse().ok()?;
-        let day: u8 = parts.next()?.parse().ok()?;
-        if parts.next().is_some() {
-            return None;
-        }
-        let month = time::Month::try_from(month_num).ok()?;
-        time::Date::from_calendar_date(year, month, day).ok()
-    })();
-
-    parsed.ok_or_else(|| {
-        sqlx::Error::Decode(format!("invalid SQLite UTC date bucket: '{date_str}'").into())
-    })
-}
-
 async fn pg_daily_usage_buckets(
     pool: &sqlx::PgPool,
 ) -> Result<Vec<(i32, Option<CountryCode>, i64)>, sqlx::Error> {
@@ -117,10 +99,10 @@ async fn pg_daily_usage_buckets(
 async fn sqlite_daily_usage_buckets(
     pool: &sqlx::SqlitePool,
 ) -> Result<Vec<(i32, Option<CountryCode>, i64)>, sqlx::Error> {
-    let rows: Vec<(String, Option<CountryCode>, i64)> = sqlx::query_as(
+    let rows: Vec<(i64, Option<CountryCode>, i64)> = sqlx::query_as(
         r#"
         SELECT
-            date(request_started_ms / 1000, 'unixepoch') AS date_bucket,
+            unixepoch(date(request_started_ms / 1000, 'unixepoch')) AS date_bucket_secs,
             country_code,
             COUNT(*) AS total_requests
         FROM bbz_events
@@ -133,8 +115,10 @@ async fn sqlite_daily_usage_buckets(
     .await?;
 
     rows.into_iter()
-        .map(|(date_str, country_code, total_requests)| {
-            let date = parse_sqlite_utc_date(&date_str)?;
+        .map(|(day_start_secs, country_code, total_requests)| {
+            let date = time::OffsetDateTime::from_unix_timestamp(day_start_secs)
+                .map_err(|err| sqlx::Error::Decode(Box::new(err)))?
+                .date();
             Ok((date.to_julian_day(), country_code, total_requests))
         })
         .collect()
