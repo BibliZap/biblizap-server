@@ -3,3 +3,7 @@
 .env
 biblizap.toml
 /extension/dist/
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
