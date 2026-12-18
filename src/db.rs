@@ -12,7 +12,7 @@ use thiserror::Error;
 /// Default local SQLite database used when no `database_url` is configured.
 pub const DEFAULT_DATABASE_URL: &str = "sqlite://biblizap.db";
 
-const DEFAULT_POSTGRES_MAX_CONNECTIONS: u32 = 10;
+const DEFAULT_POSTGRES_MAX_CONNECTIONS: u32 = 20;
 const DEFAULT_SQLITE_FILE_MAX_CONNECTIONS: u32 = 4;
 
 static POSTGRES_MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
@@ -80,16 +80,11 @@ pub enum Database {
 }
 
 impl Database {
-    pub async fn connect(
-        url: &str,
-        postgres_max_connections: Option<u32>,
-    ) -> Result<Self, DatabaseError> {
+    pub async fn connect(url: &str) -> Result<Self, DatabaseError> {
         match detect_backend(url)? {
             DatabaseBackendKind::Postgres => {
                 let pool = PgPoolOptions::new()
-                    .max_connections(
-                        postgres_max_connections.unwrap_or(DEFAULT_POSTGRES_MAX_CONNECTIONS),
-                    )
+                    .max_connections(DEFAULT_POSTGRES_MAX_CONNECTIONS)
                     .connect(url)
                     .await
                     .map_err(DatabaseError::Connect)?;

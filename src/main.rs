@@ -150,16 +150,11 @@ async fn main() -> std::io::Result<()> {
         tracing::info!("Configured OpenAlex dump path: {}", path.display());
     }
 
-    // For heavy IO workload with 4 workers per CPU
-    let worker_count = num_cpus::get() * 4 * 2;
-
     // Single database shared between tracking/corpora and optional Lens cache.
-    let database = Database::connect(&database_url, Some(worker_count as u32))
-        .await
-        .unwrap_or_else(|e| {
-            tracing::error!("Unable to connect to database: {e}");
-            std::process::exit(1);
-        });
+    let database = Database::connect(&database_url).await.unwrap_or_else(|e| {
+        tracing::error!("Unable to connect to database: {e}");
+        std::process::exit(1);
+    });
 
     tracing::info!("Connected to {} database", database.backend_name());
 
@@ -189,6 +184,9 @@ async fn main() -> std::io::Result<()> {
         cache_backend,
         database,
     });
+
+    // For heavy IO workload with 4 workers per CPU
+    let worker_count = num_cpus::get() * 4 * 2;
 
     tracing::info!("Listening on http://{}:{}", bind_address, port);
     tracing::info!(

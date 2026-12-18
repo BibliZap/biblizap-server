@@ -83,7 +83,7 @@ fn database_roundtrip(pool: sqlx::PgPool) -> Result<(), CorpusError> {
 
 #[tokio::test]
 async fn sqlite_database_roundtrip() -> Result<(), CorpusError> {
-    let db = crate::db::Database::connect("sqlite::memory:", None)
+    let db = crate::db::Database::connect("sqlite::memory:")
         .await
         .unwrap();
     db.run_migrations().await.unwrap();
