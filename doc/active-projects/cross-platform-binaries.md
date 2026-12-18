@@ -1,7 +1,7 @@
 # Active Project: Portable Cross-Platform Executables
 
 ## Priority
-2 (After `merge-cache-database.md`)
+1 (Next — after archived `merge-cache-database.md`)
 
 ## Goal
 Produce portable, self-contained `biblizap-server` executables targeting Linux (static binary that runs across distributions regardless of `glibc` version), Windows, and later macOS.
@@ -9,7 +9,7 @@ Produce portable, self-contained `biblizap-server` executables targeting Linux (
 ## Technical Context
 - `biblizap-server` uses pure-Rust TLS/HTTP/Postgres (`rustls` + `aws-lc-rs` via `reqwest`, pure-Rust `sqlx-postgres`) rather than `openssl-sys` (only the separate `monitor/` crate pulls `native-tls`/`openssl` via `lettre`).
 - Frontend assets (`frontend/dist`), GeoIP data (`data/user-country.mmdb.zst`), and migrations are compiled directly into a single binary.
-- Native C/assembly build dependencies in `biblizap-server` are `zstd-sys` and `aws-lc-sys` (plus `libsqlite3-sys` once SQLite support is enabled on the server in `merge-cache-database.md`).
+- Native C/assembly build dependencies in `biblizap-server` are `zstd-sys`, `aws-lc-sys`, and `libsqlite3-sys`.
 - On `linux-musl`, multi-threaded Actix Web workloads should use a scalable allocator (e.g., `mimalloc`) instead of musl's default allocator.
 
 ## Planned Steps
