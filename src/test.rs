@@ -1,27 +1,5 @@
 use super::*;
 
-#[test]
-fn database_url_and_use_cache_deserialize_from_toml() {
-    let config: FileConfig = conf::Config::builder()
-        .add_source(conf::File::from_str(
-            r#"
-database_url = "postgres://localhost/biblizap"
-use_cache = false
-"#,
-            conf::FileFormat::Toml,
-        ))
-        .build()
-        .unwrap()
-        .try_deserialize()
-        .unwrap();
-
-    assert_eq!(
-        config.database_url.as_deref(),
-        Some("postgres://localhost/biblizap")
-    );
-    assert_eq!(config.use_cache, Some(false));
-}
-
 #[sqlx::test]
 async fn unified_postgres_database_provisions_cache_tables_and_supports_cache(
     pool: sqlx::PgPool,

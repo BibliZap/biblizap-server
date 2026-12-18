@@ -1,13 +1,12 @@
+use std::sync::Arc;
+
 use actix_web::{App, HttpServer, web};
 use actix_web_static_files::ResourceFiles;
 use biblizap_rs::lens::cache::CacheBackend;
-use config as conf;
-use serde::Deserialize;
-use std::env;
-use std::path::PathBuf;
-use std::sync::Arc;
+use clap::Parser;
 
 mod common;
+mod config;
 mod corpus;
 mod db;
 mod error;
@@ -19,7 +18,7 @@ mod tracking;
 mod upload_limit;
 mod usage;
 
-use db::{DEFAULT_DATABASE_URL, Database};
+use db::Database;
 use snowball::snowball_request;
 
 // Includes the generated code for static files (frontend build).
@@ -38,23 +37,12 @@ impl AppConfig {
     }
 }
 
-/// Configuration that can be loaded from `biblizap.toml`.
-#[derive(Debug, Deserialize, Default)]
-struct FileConfig {
-    lens_api_key: Option<String>,
-    database_url: Option<String>,
-    use_cache: Option<bool>,
-    openalex_dump_path: Option<PathBuf>,
-    bind_address: Option<String>,
-    port: Option<u16>,
-}
-
 /// Main function to start the Actix-web server.
 /// Parses command-line arguments for the API key and port,
 /// loads the frontend static files, and serves the application.
 #[actix_web::main]
 async fn main() -> std::io::Result<()> {
-    let args = Args::parse();
+    let args = config::Args::parse();
 
     // Initialize logging: prefer RUST_LOG if set, otherwise fall back to the CLI log level.
     // `tracing-subscriber` bridges `log` records from dependencies via `tracing-log`.
@@ -63,98 +51,19 @@ async fn main() -> std::io::Result<()> {
         .from_env_lossy();
     tracing_subscriber::fmt().with_env_filter(env_filter).init();
 
-    // Load configuration files (defaults < config file < env < CLI)
-    // Precedence (highest -> lowest): ./biblizap.toml  >  $XDG_CONFIG_HOME/biblizap/biblizap.toml  >  /etc/biblizap/biblizap.toml
-    // Use XDG_CONFIG_HOME if present, otherwise fall back to $HOME/.config
-    let user_config_dir = env::var("XDG_CONFIG_HOME").ok().unwrap_or_else(|| {
-        let home = env::var("HOME").unwrap_or_default();
-        format!("{}/.config", home)
-    });
+    let cfg = config::load(&args);
 
-    let builder = conf::Config::builder();
-    let builder = if let Some(config_path) = &args.config {
-        builder.add_source(conf::File::from(config_path.clone()))
-    } else {
-        builder
-            .add_source(conf::File::with_name("/etc/biblizap/biblizap.toml").required(false))
-            .add_source(
-                conf::File::with_name(&format!("{}/biblizap/biblizap.toml", user_config_dir))
-                    .required(false),
-            )
-            .add_source(conf::File::with_name("biblizap.toml").required(false))
-    };
-    let settings = builder
-        .add_source(
-            conf::Environment::with_prefix("BIBLIZAP")
-                .prefix_separator("_")
-                .separator("__")
-                .try_parsing(true),
-        )
-        .build()
-        .unwrap_or_else(|error| {
-            tracing::error!("Unable to load configuration: {error}");
-            std::process::exit(1);
-        });
-
-    let file_cfg: FileConfig = settings.try_deserialize().unwrap_or_else(|error| {
-        tracing::error!("Invalid configuration: {error}");
-        std::process::exit(1);
-    });
-
-    // Defaults
-    const DEFAULT_BIND: &str = "127.0.0.1";
-    const DEFAULT_PORT: u16 = 35642;
-
-    // Merge: cli > config file > defaults
-    let bind_address = args
-        .bind_address
-        .clone()
-        .or(file_cfg.bind_address)
-        .unwrap_or_else(|| DEFAULT_BIND.to_string());
-
-    let port = args.port.or(file_cfg.port).unwrap_or(DEFAULT_PORT);
-
-    // lens api key: CLI -> config file -> env var -> error
-    let lens_api_key = args
-        .lens_api_key
-        .clone()
-        .or(file_cfg.lens_api_key)
-        .or_else(|| env::var("BIBLIZAP_LENS_API_KEY").ok())
-        .unwrap_or_else(|| {
-            tracing::error!(
-                "Lens API key is required via CLI, config file, or BIBLIZAP_LENS_API_KEY env"
-            );
-            std::process::exit(1);
-        });
-
-    let use_cache = !args.no_cache && file_cfg.use_cache.unwrap_or(true);
-
-    let database_url = args
-        .database_url
-        .clone()
-        .or(file_cfg.database_url)
-        .or_else(|| env::var("DATABASE_URL").ok())
-        .unwrap_or_else(|| DEFAULT_DATABASE_URL.to_string());
-
-    let openalex_dump_path = args
-        .openalex_dump_path
-        .clone()
-        .or(file_cfg.openalex_dump_path)
-        .or_else(|| {
-            env::var("BIBLIZAP_OPENALEX_DUMP_PATH")
-                .ok()
-                .map(PathBuf::from)
-        });
-
-    if let Some(path) = &openalex_dump_path {
+    if let Some(path) = &cfg.openalex_dump_path {
         tracing::info!("Configured OpenAlex dump path: {}", path.display());
     }
 
     // Single database shared between tracking/corpora and optional Lens cache.
-    let database = Database::connect(&database_url).await.unwrap_or_else(|e| {
-        tracing::error!("Unable to connect to database: {e}");
-        std::process::exit(1);
-    });
+    let database = Database::connect(&cfg.database_url)
+        .await
+        .unwrap_or_else(|e| {
+            tracing::error!("Unable to connect to database: {e}");
+            std::process::exit(1);
+        });
 
     tracing::info!("Connected to {} database", database.backend_name());
 
@@ -164,7 +73,7 @@ async fn main() -> std::io::Result<()> {
     });
     tracing::info!("Applied {} database migrations", database.backend_name());
 
-    let cache_backend = if use_cache {
+    let cache_backend = if cfg.use_cache {
         let backend = database.init_cache().await.unwrap_or_else(|e| {
             tracing::error!("Unable to initialize Lens cache backend: {e}");
             std::process::exit(1);
@@ -179,8 +88,8 @@ async fn main() -> std::io::Result<()> {
     geoip::init();
     tracing::info!("Initialized embedded GeoIP database");
 
-    let config = web::Data::new(AppConfig {
-        lens_api_key,
+    let app_config = web::Data::new(AppConfig {
+        lens_api_key: cfg.lens_api_key,
         cache_backend,
         database,
     });
@@ -188,7 +97,7 @@ async fn main() -> std::io::Result<()> {
     // For heavy IO workload with 4 workers per CPU
     let worker_count = num_cpus::get() * 4 * 2;
 
-    tracing::info!("Listening on http://{}:{}", bind_address, port);
+    tracing::info!("Listening on http://{}:{}", cfg.bind_address, cfg.port);
     tracing::info!(
         "Running with {} workers (4x {} CPUs) for heavy IO workload",
         worker_count,
@@ -199,7 +108,7 @@ async fn main() -> std::io::Result<()> {
         let generated = generate();
 
         App::new()
-            .app_data(config.clone())
+            .app_data(app_config.clone())
             .service(web::resource("/health").route(web::get().to(health::health)))
             .service(
                 web::scope("/api")
@@ -231,74 +140,9 @@ async fn main() -> std::io::Result<()> {
             .wrap(actix_web::middleware::Compress::default())
     })
     .workers(worker_count)
-    .bind((bind_address, port))?
+    .bind((cfg.bind_address, cfg.port))?
     .run()
     .await
-}
-
-use clap::Parser;
-
-/// Run an instance of BibliZap
-#[derive(Parser, Debug, Clone)]
-#[command(
-        version,
-        about,
-        long_about = None,
-        after_long_help = color_print::cstr!(
-r#"<bold><underline>Configuration:</underline></bold>
-Configuration files are searched in the following order:
-    ./biblizap.toml
-    $XDG_CONFIG_HOME/biblizap/biblizap.toml (falls back to $HOME/.config/biblizap/biblizap.toml)
-    /etc/biblizap/biblizap.toml
-
-Use --config PATH to load only an explicit TOML file instead of searching.
-
-Environment variables with the prefix BIBLIZAP_ are also read (e.g. BIBLIZAP_LENS_API_KEY).
-
-Values available in the config:
-    - bind_address
-    - port
-    - lens_api_key
-    - database_url
-    - use_cache
-    - openalex_dump_path
-
-Secrets: keep `biblizap.toml` file mode 600 when it contains API keys or database URLs.
-
-CLI flags override config and env."#),
-)]
-struct Args {
-    /// Explicit TOML configuration file; disables automatic file discovery
-    #[arg(long)]
-    config: Option<PathBuf>,
-
-    /// Your Lens.org API key (optional; can come from config or env)
-    #[arg(short, long)]
-    lens_api_key: Option<String>,
-
-    /// Database URL (default: sqlite://biblizap.db; supports sqlite:... and postgres://...)
-    #[arg(short, long)]
-    database_url: Option<String>,
-
-    /// Disable database caching of Lens.org responses (enabled by default)
-    #[arg(long)]
-    no_cache: bool,
-
-    /// Path to an OpenAlex gzipped JSON/JSONL dump file or dump directory
-    #[arg(long)]
-    openalex_dump_path: Option<PathBuf>,
-
-    /// Address to bind the server (optional; overrides config)
-    #[arg(short, long)]
-    bind_address: Option<String>,
-
-    /// Port on which to listen (optional; overrides config)
-    #[arg(short, long)]
-    port: Option<u16>,
-
-    /// Log level for the application
-    #[arg(short = 'L', long, default_value_t = tracing_subscriber::filter::LevelFilter::INFO)]
-    log_level: tracing_subscriber::filter::LevelFilter,
 }
 
 #[cfg(test)]
