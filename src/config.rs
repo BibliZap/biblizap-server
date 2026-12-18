@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use ::config as conf;
 use clap::Parser;
 use serde::Deserialize;
+use thiserror::Error;
 
 use crate::db::DEFAULT_DATABASE_URL;
 
@@ -19,6 +20,18 @@ const KNOWN_CONFIG_KEYS: &[&str] = &[
     "bind_address",
     "port",
 ];
+
+#[derive(Debug, Error)]
+pub enum ConfigError {
+    #[error("Unable to load configuration: {0}")]
+    Load(#[source] conf::ConfigError),
+    #[error("Invalid configuration: {0}")]
+    Deserialize(#[source] conf::ConfigError),
+    #[error(
+        "Lens API key is required via CLI (--lens-api-key), config file (lens_api_key), or BIBLIZAP_LENS_API_KEY env"
+    )]
+    MissingLensApiKey,
+}
 
 /// Configuration that can be loaded from `biblizap.toml`.
 #[derive(Debug, Deserialize, Default)]
@@ -40,6 +53,47 @@ pub struct ServerConfig {
     pub use_cache: bool,
     pub database_url: String,
     pub openalex_dump_path: Option<PathBuf>,
+    pub searched_config_files: Vec<PathBuf>,
+    pub loaded_config_files: Vec<PathBuf>,
+}
+
+impl ServerConfig {
+    /// Logs the discovered config source files and effective non-secret settings.
+    pub fn log_startup_summary(&self) {
+        if self.loaded_config_files.is_empty() {
+            let searched: Vec<String> = self
+                .searched_config_files
+                .iter()
+                .map(|path| path.display().to_string())
+                .collect();
+            tracing::info!(
+                "No configuration file found (searched: {}); using env/CLI/defaults",
+                searched.join(", ")
+            );
+        } else {
+            let loaded: Vec<String> = self
+                .loaded_config_files
+                .iter()
+                .map(|path| path.display().to_string())
+                .collect();
+            tracing::info!("Loaded configuration file(s): {}", loaded.join(", "));
+        }
+
+        let redacted_db = redact_database_url(&self.database_url);
+        let openalex = self
+            .openalex_dump_path
+            .as_ref()
+            .map(|path| path.display().to_string());
+        tracing::info!(
+            bind_address = %self.bind_address,
+            port = self.port,
+            database_url = %redacted_db,
+            use_cache = self.use_cache,
+            lens_api_key = "<set>",
+            openalex_dump_path = openalex.as_deref(),
+            "Effective startup configuration"
+        );
+    }
 }
 
 /// Run an instance of BibliZap
@@ -105,6 +159,21 @@ pub struct Args {
     pub log_level: tracing_subscriber::filter::LevelFilter,
 }
 
+fn redact_database_url(url: &str) -> String {
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return url.to_string();
+    };
+    if scheme.eq_ignore_ascii_case("sqlite") {
+        return url.to_string();
+    }
+    let authority_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let (authority, suffix) = rest.split_at(authority_end);
+    match authority.rsplit_once('@') {
+        Some((_, host)) => format!("{scheme}://***@{host}{suffix}"),
+        None => url.to_string(),
+    }
+}
+
 fn config_file_paths(config_arg: Option<&PathBuf>) -> Vec<PathBuf> {
     if let Some(config_path) = config_arg {
         return vec![config_path.clone()];
@@ -160,34 +229,38 @@ fn warn_unknown_config_keys(paths: &[PathBuf]) {
     }
 }
 
-/// Loads configuration files and environment variables, warns on unknown TOML keys,
-/// and merges values with precedence `CLI > config/env > defaults`.
-pub fn load(args: &Args) -> ServerConfig {
-    let config_paths = config_file_paths(args.config.as_ref());
+fn load_from(
+    args: &Args,
+    searched_config_files: Vec<PathBuf>,
+    require_files: bool,
+    include_biblizap_env: bool,
+    env_var: impl Fn(&str) -> Option<String>,
+) -> Result<ServerConfig, ConfigError> {
     let mut builder = conf::Config::builder();
-    for path in &config_paths {
-        let source = conf::File::from(path.clone()).required(args.config.is_some());
+    for path in &searched_config_files {
+        let source = conf::File::from(path.clone()).required(require_files);
         builder = builder.add_source(source);
     }
-    let settings = builder
-        .add_source(
+    if include_biblizap_env {
+        builder = builder.add_source(
             conf::Environment::with_prefix("BIBLIZAP")
                 .prefix_separator("_")
                 .separator("__")
                 .try_parsing(true),
-        )
-        .build()
-        .unwrap_or_else(|error| {
-            tracing::error!("Unable to load configuration: {error}");
-            std::process::exit(1);
-        });
+        );
+    }
 
-    let file_cfg: FileConfig = settings.try_deserialize().unwrap_or_else(|error| {
-        tracing::error!("Invalid configuration: {error}");
-        std::process::exit(1);
-    });
+    let settings = builder.build().map_err(ConfigError::Load)?;
+    let file_cfg: FileConfig = settings
+        .try_deserialize()
+        .map_err(ConfigError::Deserialize)?;
 
-    warn_unknown_config_keys(&config_paths);
+    let loaded_config_files: Vec<PathBuf> = searched_config_files
+        .iter()
+        .filter(|path| path.is_file())
+        .cloned()
+        .collect();
+    warn_unknown_config_keys(&loaded_config_files);
 
     let bind_address = args
         .bind_address
@@ -202,13 +275,8 @@ pub fn load(args: &Args) -> ServerConfig {
         .lens_api_key
         .clone()
         .or(file_cfg.lens_api_key)
-        .or_else(|| env::var("BIBLIZAP_LENS_API_KEY").ok())
-        .unwrap_or_else(|| {
-            tracing::error!(
-                "Lens API key is required via CLI, config file, or BIBLIZAP_LENS_API_KEY env"
-            );
-            std::process::exit(1);
-        });
+        .or_else(|| env_var("BIBLIZAP_LENS_API_KEY"))
+        .ok_or(ConfigError::MissingLensApiKey)?;
 
     let use_cache = !args.no_cache && file_cfg.use_cache.unwrap_or(true);
 
@@ -216,27 +284,34 @@ pub fn load(args: &Args) -> ServerConfig {
         .database_url
         .clone()
         .or(file_cfg.database_url)
-        .or_else(|| env::var("DATABASE_URL").ok())
+        .or_else(|| env_var("DATABASE_URL"))
         .unwrap_or_else(|| DEFAULT_DATABASE_URL.to_string());
 
     let openalex_dump_path = args
         .openalex_dump_path
         .clone()
         .or(file_cfg.openalex_dump_path)
-        .or_else(|| {
-            env::var("BIBLIZAP_OPENALEX_DUMP_PATH")
-                .ok()
-                .map(PathBuf::from)
-        });
+        .or_else(|| env_var("BIBLIZAP_OPENALEX_DUMP_PATH").map(PathBuf::from));
 
-    ServerConfig {
+    Ok(ServerConfig {
         bind_address,
         port,
         lens_api_key,
         use_cache,
         database_url,
         openalex_dump_path,
-    }
+        searched_config_files,
+        loaded_config_files,
+    })
+}
+
+/// Loads configuration files and environment variables, warns on unknown TOML keys,
+/// and merges values with precedence `CLI > config/env > defaults`.
+pub fn load(args: &Args) -> Result<ServerConfig, ConfigError> {
+    let searched = config_file_paths(args.config.as_ref());
+    load_from(args, searched, args.config.is_some(), true, |key| {
+        env::var(key).ok()
+    })
 }
 
 #[cfg(test)]

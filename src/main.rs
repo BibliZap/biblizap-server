@@ -51,11 +51,11 @@ async fn main() -> std::io::Result<()> {
         .from_env_lossy();
     tracing_subscriber::fmt().with_env_filter(env_filter).init();
 
-    let cfg = config::load(&args);
-
-    if let Some(path) = &cfg.openalex_dump_path {
-        tracing::info!("Configured OpenAlex dump path: {}", path.display());
-    }
+    let cfg = config::load(&args).unwrap_or_else(|e| {
+        tracing::error!("{e}");
+        std::process::exit(1);
+    });
+    cfg.log_startup_summary();
 
     // Single database shared between tracking/corpora and optional Lens cache.
     let database = Database::connect(&cfg.database_url)
