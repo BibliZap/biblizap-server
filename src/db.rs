@@ -72,6 +72,53 @@ fn is_sqlite_memory(url: &str, options: &SqliteConnectOptions) -> bool {
         || url.starts_with("sqlite::memory:?")
 }
 
+async fn connect_postgres(url: &str) -> Result<sqlx::PgPool, DatabaseError> {
+    PgPoolOptions::new()
+        .max_connections(DEFAULT_POSTGRES_MAX_CONNECTIONS)
+        .connect(url)
+        .await
+        .map_err(DatabaseError::Connect)
+}
+
+async fn connect_sqlite(url: &str) -> Result<sqlx::SqlitePool, DatabaseError> {
+    let options =
+        SqliteConnectOptions::from_str(url).map_err(DatabaseError::InvalidSqliteOptions)?;
+    let is_memory = is_sqlite_memory(url, &options);
+
+    if !is_memory
+        && let Some(parent) = options
+            .get_filename()
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+    {
+        std::fs::create_dir_all(parent).map_err(|source| DatabaseError::CreateDirectory {
+            path: parent.to_path_buf(),
+            source,
+        })?;
+    }
+
+    let options = options
+        .create_if_missing(true)
+        .journal_mode(SqliteJournalMode::Wal)
+        .synchronous(SqliteSynchronous::Normal)
+        .busy_timeout(Duration::from_secs(5))
+        .foreign_keys(true)
+        .pragma("temp_store", "MEMORY")
+        .pragma("cache_size", "-64000");
+
+    // Keep a single connection for `:memory:` so migrations and queries share one DB.
+    let max_connections = if is_memory {
+        1
+    } else {
+        DEFAULT_SQLITE_FILE_MAX_CONNECTIONS
+    };
+    SqlitePoolOptions::new()
+        .max_connections(max_connections)
+        .connect_with(options)
+        .await
+        .map_err(DatabaseError::Connect)
+}
+
 /// Unified application and cache database handle selecting PostgreSQL or SQLite at runtime.
 #[derive(Clone)]
 pub enum Database {
@@ -82,55 +129,8 @@ pub enum Database {
 impl Database {
     pub async fn connect(url: &str) -> Result<Self, DatabaseError> {
         match detect_backend(url)? {
-            DatabaseBackendKind::Postgres => {
-                let pool = PgPoolOptions::new()
-                    .max_connections(DEFAULT_POSTGRES_MAX_CONNECTIONS)
-                    .connect(url)
-                    .await
-                    .map_err(DatabaseError::Connect)?;
-                Ok(Self::Postgres(pool))
-            }
-            DatabaseBackendKind::Sqlite => {
-                let options = SqliteConnectOptions::from_str(url)
-                    .map_err(DatabaseError::InvalidSqliteOptions)?;
-                let is_memory = is_sqlite_memory(url, &options);
-
-                if !is_memory
-                    && let Some(parent) = options
-                        .get_filename()
-                        .parent()
-                        .filter(|p| !p.as_os_str().is_empty())
-                {
-                    std::fs::create_dir_all(parent).map_err(|source| {
-                        DatabaseError::CreateDirectory {
-                            path: parent.to_path_buf(),
-                            source,
-                        }
-                    })?;
-                }
-
-                let options = options
-                    .create_if_missing(true)
-                    .journal_mode(SqliteJournalMode::Wal)
-                    .synchronous(SqliteSynchronous::Normal)
-                    .busy_timeout(Duration::from_secs(5))
-                    .foreign_keys(true)
-                    .pragma("temp_store", "MEMORY")
-                    .pragma("cache_size", "-64000");
-
-                // Keep a single connection for `:memory:` so migrations and queries share one DB.
-                let max_connections = if is_memory {
-                    1
-                } else {
-                    DEFAULT_SQLITE_FILE_MAX_CONNECTIONS
-                };
-                let pool = SqlitePoolOptions::new()
-                    .max_connections(max_connections)
-                    .connect_with(options)
-                    .await
-                    .map_err(DatabaseError::Connect)?;
-                Ok(Self::Sqlite(pool))
-            }
+            DatabaseBackendKind::Postgres => Ok(Self::Postgres(connect_postgres(url).await?)),
+            DatabaseBackendKind::Sqlite => Ok(Self::Sqlite(connect_sqlite(url).await?)),
         }
     }
 
