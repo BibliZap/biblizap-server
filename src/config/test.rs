@@ -19,31 +19,6 @@ fn known_config_keys_matches_file_config_fields() {
 }
 
 #[test]
-fn redact_database_url_strips_credentials_and_preserves_sqlite() {
-    assert_eq!(
-        redact_database_url("postgres://biblizap:s3cr@t@db.example:5432/biblizap?sslmode=require"),
-        "postgres://***@db.example:5432/biblizap?sslmode=require"
-    );
-    assert_eq!(
-        redact_database_url("postgresql://biblizap@localhost/biblizap"),
-        "postgresql://***@localhost/biblizap"
-    );
-    assert_eq!(
-        redact_database_url("postgres://localhost/biblizap"),
-        "postgres://localhost/biblizap"
-    );
-    assert_eq!(
-        redact_database_url("sqlite://biblizap.db"),
-        "sqlite://biblizap.db"
-    );
-    assert_eq!(
-        redact_database_url("sqlite:///home/user@host/biblizap.db"),
-        "sqlite:///home/user@host/biblizap.db"
-    );
-    assert_eq!(redact_database_url("sqlite::memory:"), "sqlite::memory:");
-}
-
-#[test]
 fn unknown_config_keys_detects_typos_and_ignores_valid_fields() {
     let valid = conf::File::from_str(
         r#"
@@ -184,8 +159,7 @@ fn load_from_returns_errors_and_tracks_loaded_files_and_overrides() {
         false,
         |_| None,
     )
-    .err()
-    .expect("missing lens API key must return Err");
+    .expect_err("missing lens API key must return Err");
     assert!(matches!(err, ConfigError::MissingLensApiKey));
 
     let cli_args = Args::parse_from(["biblizap-server", "--port", "6000"]);
@@ -230,16 +204,38 @@ fn load_from_returns_errors_and_tracks_loaded_files_and_overrides() {
         "expected loaded file path: {captured}"
     );
     assert!(
-        captured.contains("postgres://***@db/app"),
-        "expected redacted DB URL: {captured}"
+        captured.contains("PostgreSQL"),
+        "expected backend label in logs: {captured}"
     );
     assert!(
         !captured.contains("supersecret"),
-        "password leaked: {captured}"
+        "password leaked in logs: {captured}"
+    );
+    assert!(
+        !captured.contains("db/app"),
+        "DB target should not appear in config summary: {captured}"
     );
     assert!(
         !captured.contains("from_file"),
-        "API key leaked: {captured}"
+        "API key leaked in logs: {captured}"
+    );
+
+    let debug_repr = format!("{cfg:?}");
+    assert!(
+        debug_repr.contains("<redacted>"),
+        "missing redacted marker: {debug_repr}"
+    );
+    assert!(
+        debug_repr.contains("<PostgreSQL URL>"),
+        "expected backend placeholder in Debug: {debug_repr}"
+    );
+    assert!(
+        !debug_repr.contains("supersecret"),
+        "password leaked in Debug: {debug_repr}"
+    );
+    assert!(
+        !debug_repr.contains("from_file"),
+        "API key leaked in Debug: {debug_repr}"
     );
 }
 

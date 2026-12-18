@@ -65,7 +65,11 @@ async fn main() -> std::io::Result<()> {
             std::process::exit(1);
         });
 
-    tracing::info!("Connected to {} database", database.backend_name());
+    tracing::info!(
+        "Connected to {} database ({})",
+        database.backend_name(),
+        database.target_summary()
+    );
 
     database.run_migrations().await.unwrap_or_else(|e| {
         tracing::error!("Unable to apply database migrations: {e}");

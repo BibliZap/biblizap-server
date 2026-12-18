@@ -1,5 +1,6 @@
 use std::collections::BTreeSet;
 use std::env;
+use std::fmt;
 use std::path::PathBuf;
 
 use ::config as conf;
@@ -7,7 +8,7 @@ use clap::Parser;
 use serde::Deserialize;
 use thiserror::Error;
 
-use crate::db::DEFAULT_DATABASE_URL;
+use crate::db::{DEFAULT_DATABASE_URL, backend_label};
 
 const DEFAULT_BIND: &str = "127.0.0.1";
 const DEFAULT_PORT: u16 = 35642;
@@ -34,7 +35,7 @@ pub enum ConfigError {
 }
 
 /// Configuration that can be loaded from `biblizap.toml`.
-#[derive(Debug, Deserialize, Default)]
+#[derive(Deserialize, Default)]
 #[cfg_attr(test, derive(serde::Serialize))]
 struct FileConfig {
     lens_api_key: Option<String>,
@@ -55,6 +56,24 @@ pub struct ServerConfig {
     pub openalex_dump_path: Option<PathBuf>,
     pub searched_config_files: Vec<PathBuf>,
     pub loaded_config_files: Vec<PathBuf>,
+}
+
+impl fmt::Debug for ServerConfig {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ServerConfig")
+            .field("bind_address", &self.bind_address)
+            .field("port", &self.port)
+            .field("lens_api_key", &"<redacted>")
+            .field("use_cache", &self.use_cache)
+            .field(
+                "database_url",
+                &format!("<{} URL>", backend_label(&self.database_url)),
+            )
+            .field("openalex_dump_path", &self.openalex_dump_path)
+            .field("searched_config_files", &self.searched_config_files)
+            .field("loaded_config_files", &self.loaded_config_files)
+            .finish()
+    }
 }
 
 impl ServerConfig {
@@ -79,7 +98,6 @@ impl ServerConfig {
             tracing::info!("Loaded configuration file(s): {}", loaded.join(", "));
         }
 
-        let redacted_db = redact_database_url(&self.database_url);
         let openalex = self
             .openalex_dump_path
             .as_ref()
@@ -87,7 +105,7 @@ impl ServerConfig {
         tracing::info!(
             bind_address = %self.bind_address,
             port = self.port,
-            database_url = %redacted_db,
+            database_backend = backend_label(&self.database_url),
             use_cache = self.use_cache,
             lens_api_key = "<set>",
             openalex_dump_path = openalex.as_deref(),
@@ -97,7 +115,7 @@ impl ServerConfig {
 }
 
 /// Run an instance of BibliZap
-#[derive(Parser, Debug, Clone)]
+#[derive(Parser, Clone)]
 #[command(
     version,
     about,
@@ -157,21 +175,6 @@ pub struct Args {
     /// Log level for the application
     #[arg(short = 'L', long, default_value_t = tracing_subscriber::filter::LevelFilter::INFO)]
     pub log_level: tracing_subscriber::filter::LevelFilter,
-}
-
-fn redact_database_url(url: &str) -> String {
-    let Some((scheme, rest)) = url.split_once("://") else {
-        return url.to_string();
-    };
-    if scheme.eq_ignore_ascii_case("sqlite") {
-        return url.to_string();
-    }
-    let authority_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
-    let (authority, suffix) = rest.split_at(authority_end);
-    match authority.rsplit_once('@') {
-        Some((_, host)) => format!("{scheme}://***@{host}{suffix}"),
-        None => url.to_string(),
-    }
 }
 
 fn config_file_paths(config_arg: Option<&PathBuf>) -> Vec<PathBuf> {

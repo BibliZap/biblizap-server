@@ -1,6 +1,9 @@
 use biblizap_rs::lens::lensid::LensId;
 
-use super::{Database, DatabaseBackendKind, POSTGRES_MIGRATOR, SQLITE_MIGRATOR, detect_backend};
+use super::{
+    Database, DatabaseBackendKind, POSTGRES_MIGRATOR, SQLITE_MIGRATOR, backend_label,
+    connect_postgres_with_timeout, detect_backend,
+};
 
 #[test]
 fn detect_backend_parses_schemes_and_rejects_unknown() {
@@ -36,10 +39,70 @@ fn detect_backend_parses_schemes_and_rejects_unknown() {
     assert!(!bare_err.to_string().contains("alice"));
 }
 
+#[test]
+fn backend_label_reports_kind_without_exposing_url() {
+    assert_eq!(
+        backend_label("postgres://alice:supersecret@localhost/biblizap"),
+        "PostgreSQL"
+    );
+    assert_eq!(backend_label("sqlite://biblizap.db"), "SQLite");
+    assert_eq!(
+        backend_label("mysql://alice:supersecret@localhost/biblizap"),
+        "<unrecognized>"
+    );
+    assert_eq!(
+        backend_label("alice:supersecret@localhost/biblizap"),
+        "<unrecognized>"
+    );
+}
+
+#[tokio::test]
+async fn connect_errors_include_safe_target_without_leaking_credentials() {
+    for url in [
+        "postgres://alice:supersecret@localhost:notaport/biblizap",
+        "postgres:alice:supersecret@localhost/biblizap",
+        "alice:supersecret@localhost/biblizap",
+    ] {
+        let err = Database::connect(url).await.err().unwrap().to_string();
+        assert!(!err.contains("supersecret"), "password leaked: {err}");
+        assert!(!err.contains("alice"), "username leaked: {err}");
+    }
+
+    let unreachable = connect_postgres_with_timeout(
+        "postgres://alice:supersecret@127.0.0.1:1/biblizap?password=extra&sslpassword=keypass",
+        std::time::Duration::from_millis(200),
+    )
+    .await
+    .err()
+    .unwrap()
+    .to_string();
+    assert!(
+        unreachable.contains("postgres://127.0.0.1:1/biblizap"),
+        "expected safe target in connect error: {unreachable}"
+    );
+    assert!(
+        !unreachable.contains("supersecret"),
+        "password leaked: {unreachable}"
+    );
+    assert!(
+        !unreachable.contains("alice"),
+        "username leaked: {unreachable}"
+    );
+    assert!(
+        !unreachable.contains("extra"),
+        "query password leaked: {unreachable}"
+    );
+    assert!(
+        !unreachable.contains("keypass"),
+        "sslpassword leaked: {unreachable}"
+    );
+}
+
 #[tokio::test]
 async fn sqlite_migrations_apply_cleanly_and_are_idempotent() {
     let db = Database::connect("sqlite::memory:").await.unwrap();
     assert_eq!(db.backend_name(), "SQLite");
+    assert_eq!(db.target_summary(), "sqlite::memory:");
 
     db.run_migrations().await.unwrap();
     db.run_migrations().await.unwrap();
@@ -112,6 +175,7 @@ async fn sqlite_file_creates_parent_directory_and_enforces_checks() {
     let db = Database::connect(&url).await.unwrap();
     db.run_migrations().await.unwrap();
     assert!(db_path.exists());
+    assert_eq!(db.target_summary(), url);
 
     let Database::Sqlite(pool) = &db else {
         panic!("expected SQLite database");
@@ -132,6 +196,8 @@ async fn postgres_migrations_apply_cleanly_and_are_idempotent(
     pool: sqlx::PgPool,
 ) -> Result<(), sqlx::Error> {
     let db = Database::Postgres(pool);
+    assert!(db.target_summary().starts_with("postgres://"));
+    assert!(!db.target_summary().contains('@'));
     db.run_migrations().await.unwrap();
     db.run_migrations().await.unwrap();
     db.ping().await?;

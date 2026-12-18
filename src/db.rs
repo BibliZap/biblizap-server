@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use biblizap_rs::lens::cache::{CacheBackend, PostgresBackend, SqliteBackend};
 use biblizap_rs::lens::error::LensError;
-use sqlx::postgres::PgPoolOptions;
+use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
 use thiserror::Error;
 
@@ -24,10 +24,21 @@ pub enum DatabaseBackendKind {
     Sqlite,
 }
 
+impl DatabaseBackendKind {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Postgres => "PostgreSQL",
+            Self::Sqlite => "SQLite",
+        }
+    }
+}
+
 #[derive(Debug, Error)]
 pub enum DatabaseError {
     #[error("Unsupported database URL ({0}); expected sqlite:... or postgres://...")]
     UnsupportedUrl(String),
+    #[error("Invalid PostgreSQL database URL ({0})")]
+    InvalidPostgresOptions(String),
     #[error("Invalid SQLite database URL: {0}")]
     InvalidSqliteOptions(#[source] sqlx::Error),
     #[error("Failed to create parent directory '{path}': {source}")]
@@ -36,8 +47,12 @@ pub enum DatabaseError {
         #[source]
         source: std::io::Error,
     },
-    #[error("Failed to connect to database: {0}")]
-    Connect(#[source] sqlx::Error),
+    #[error("Failed to connect to database ({target}): {source}")]
+    Connect {
+        target: String,
+        #[source]
+        source: sqlx::Error,
+    },
     #[error("Failed to run database migrations: {0}")]
     Migrate(#[from] sqlx::migrate::MigrateError),
     #[error("Failed to initialize cache backend: {0}")]
@@ -66,24 +81,66 @@ pub fn detect_backend(url: &str) -> Result<DatabaseBackendKind, DatabaseError> {
     }
 }
 
+pub fn backend_label(url: &str) -> &'static str {
+    detect_backend(url)
+        .map(DatabaseBackendKind::label)
+        .unwrap_or("<unrecognized>")
+}
+
 fn is_sqlite_memory(url: &str, options: &SqliteConnectOptions) -> bool {
     options.get_filename() == Path::new(":memory:")
         || url == "sqlite::memory:"
         || url.starts_with("sqlite::memory:?")
 }
 
-async fn connect_postgres(url: &str) -> Result<sqlx::PgPool, DatabaseError> {
+fn format_postgres_target(options: &PgConnectOptions) -> String {
+    let host_or_socket = match options.get_socket() {
+        Some(socket) => socket.display().to_string(),
+        None => format!("{}:{}", options.get_host(), options.get_port()),
+    };
+    match options.get_database() {
+        Some(db) if !db.is_empty() => format!("postgres://{host_or_socket}/{db}"),
+        _ => format!("postgres://{host_or_socket}"),
+    }
+}
+
+fn format_sqlite_target(options: &SqliteConnectOptions) -> String {
+    let filename = options.get_filename();
+    if filename == Path::new(":memory:")
+        || filename
+            .to_str()
+            .is_some_and(|s| s.starts_with("file:sqlx-in-memory"))
+    {
+        "sqlite::memory:".to_string()
+    } else {
+        format!("sqlite://{}", filename.display())
+    }
+}
+
+async fn connect_postgres_with_timeout(
+    url: &str,
+    acquire_timeout: Duration,
+) -> Result<sqlx::PgPool, DatabaseError> {
+    let options = PgConnectOptions::from_str(url)
+        .map_err(|_| DatabaseError::InvalidPostgresOptions(describe_url_scheme(url)))?;
+    let target = format_postgres_target(&options);
     PgPoolOptions::new()
         .max_connections(DEFAULT_POSTGRES_MAX_CONNECTIONS)
-        .connect(url)
+        .acquire_timeout(acquire_timeout)
+        .connect_with(options)
         .await
-        .map_err(DatabaseError::Connect)
+        .map_err(|source| DatabaseError::Connect { target, source })
+}
+
+async fn connect_postgres(url: &str) -> Result<sqlx::PgPool, DatabaseError> {
+    connect_postgres_with_timeout(url, Duration::from_secs(10)).await
 }
 
 async fn connect_sqlite(url: &str) -> Result<sqlx::SqlitePool, DatabaseError> {
     let options =
         SqliteConnectOptions::from_str(url).map_err(DatabaseError::InvalidSqliteOptions)?;
     let is_memory = is_sqlite_memory(url, &options);
+    let target = format_sqlite_target(&options);
 
     if !is_memory
         && let Some(parent) = options
@@ -116,7 +173,7 @@ async fn connect_sqlite(url: &str) -> Result<sqlx::SqlitePool, DatabaseError> {
         .max_connections(max_connections)
         .connect_with(options)
         .await
-        .map_err(DatabaseError::Connect)
+        .map_err(|source| DatabaseError::Connect { target, source })
 }
 
 /// Unified application and cache database handle selecting PostgreSQL or SQLite at runtime.
@@ -136,8 +193,17 @@ impl Database {
 
     pub fn backend_name(&self) -> &'static str {
         match self {
-            Self::Postgres(_) => "PostgreSQL",
-            Self::Sqlite(_) => "SQLite",
+            Self::Postgres(_) => DatabaseBackendKind::Postgres.label(),
+            Self::Sqlite(_) => DatabaseBackendKind::Sqlite.label(),
+        }
+    }
+
+    /// Returns a non-secret summary of the connected database target
+    /// (`postgres://host:port/db` or SQLite path/`:memory:`).
+    pub fn target_summary(&self) -> String {
+        match self {
+            Self::Postgres(pool) => format_postgres_target(&pool.connect_options()),
+            Self::Sqlite(pool) => format_sqlite_target(&pool.connect_options()),
         }
     }
 
