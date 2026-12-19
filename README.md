@@ -62,9 +62,15 @@ Using BibliZap in a review? See [How to report a BibliZap search](https://bibliz
     ./build.sh --release
     ```
 
+    To produce a portable static Linux binary (`x86_64-unknown-linux-musl`, requires `musl-tools` and `rustup target add x86_64-unknown-linux-musl`):
+    ```bash
+    ./build.sh --release --target x86_64-unknown-linux-musl
+    ```
+
     This script will:
-    - Build the Yew frontend with `trunk build --release`
-    - Then compile the Actix backend with `cargo build --release` using the
+    - Build the Yew frontend with `trunk build --cargo-profile wasm-release`
+    - Update `frontend/dist` only when the generated assets differ
+    - Compile the Actix backend with `cargo build --release` using the
       versioned SQLx offline query metadata; no build-time database is required
 
     When a `sqlx::query!` invocation or the database schema changes, regenerate

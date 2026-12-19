@@ -1,5 +1,9 @@
 use std::sync::Arc;
 
+#[cfg(target_env = "musl")]
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 use actix_web::{App, HttpServer, web};
 use actix_web_static_files::ResourceFiles;
 use biblizap_rs::lens::cache::CacheBackend;

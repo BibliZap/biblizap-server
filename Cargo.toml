@@ -55,6 +55,9 @@ urlencoding = "2.1"
 uuid = { version = "1.29", features = ["v4", "serde"] }
 zstd = "0.13.6"
 
+# musl's default allocator contends across Actix worker threads; use mimalloc on musl builds.
+[target.'cfg(target_env = "musl")'.dependencies]
+mimalloc = "0.1"
 
 [build-dependencies]
 static-files = "0.3.1"

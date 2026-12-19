@@ -14,9 +14,10 @@ Produce portable, self-contained `biblizap-server` executables targeting Linux (
 
 ## Planned Steps
 
-1. **Static Linux x86_64 Binary (`x86_64-unknown-linux-musl`)**
-   - Verify compilation with `musl` / `cargo-zigbuild` (including `ring` and `zstd-sys`) and check runtime behavior/allocator performance under concurrency.
-   - Make `build.sh` (or a sibling release script) able to target static Linux builds cleanly.
+1. **Static Linux x86_64 Binary (`x86_64-unknown-linux-musl`) — Done**
+   - Enabled `mimalloc` (`#[global_allocator]` under `cfg(target_env = "musl")`) in `Cargo.toml` / `src/main.rs`.
+   - Verified static-pie compilation and tests with `musl-gcc` (`aws-lc-sys`, `zstd-sys`, `libsqlite3-sys`, `libmimalloc-sys`).
+   - Added `--target <triple>` support to `build.sh` (`./build.sh --release --target x86_64-unknown-linux-musl`).
 
 2. **Windows Support (`x86_64-pc-windows-gnu` / `msvc`)**
    - Add Windows-idiomatic config discovery (`%APPDATA%` / `USERPROFILE`) alongside existing Unix `/etc/biblizap` and XDG paths in `src/main.rs`.

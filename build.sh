@@ -1,18 +1,49 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-BUILD_MODE=""
-TRUNK_FLAGS=""
-CARGO_FLAGS=""
+BUILD_MODE="debug"
+TRUNK_FLAGS=()
+CARGO_FLAGS=()
+TARGET=""
 
 # Parse arguments
-if [[ "${1:-}" == "--release" ]]; then
-    BUILD_MODE="release"
-    TRUNK_FLAGS="--cargo-profile wasm-release"
-    CARGO_FLAGS="--release"
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --release)
+            BUILD_MODE="release"
+            TRUNK_FLAGS=(--cargo-profile wasm-release)
+            CARGO_FLAGS+=(--release)
+            shift
+            ;;
+        --target)
+            if [[ $# -lt 2 || -z "$2" ]]; then
+                echo "❌ --target requires a target triple" >&2
+                exit 1
+            fi
+            TARGET="$2"
+            CARGO_FLAGS+=(--target "$TARGET")
+            shift 2
+            ;;
+        -h|--help)
+            echo "Usage: ./build.sh [--release] [--target <triple>]"
+            exit 0
+            ;;
+        *)
+            echo "❌ Unknown option: $1" >&2
+            echo "Usage: ./build.sh [--release] [--target <triple>]" >&2
+            exit 1
+            ;;
+    esac
+done
+
+if [[ "$BUILD_MODE" == "release" ]]; then
     echo "🔧 Building in RELEASE mode"
 else
     echo "🔧 Building in DEBUG mode (pass --release for optimized build)"
+fi
+
+if [[ -n "$TARGET" ]]; then
+    echo "🎯 Target triple: $TARGET"
 fi
 
 # Check for Trunk
@@ -31,7 +62,7 @@ trap 'rm -rf "$STAGE_DIR"' EXIT
 # Build frontend with trunk
 echo "📦 Building Yew frontend with Trunk..."
 pushd frontend > /dev/null
-trunk build --dist "$STAGE_DIR" $TRUNK_FLAGS
+trunk build --dist "$STAGE_DIR" "${TRUNK_FLAGS[@]}"
 popd > /dev/null
 
 if [ ! -d frontend/dist ] || ! diff -qr "$STAGE_DIR" frontend/dist > /dev/null 2>&1; then
@@ -42,8 +73,26 @@ else
     echo "⏭️  Frontend assets unchanged, keeping frontend/dist..."
 fi
 
+case "$TARGET" in
+    "")
+        ;;
+    x86_64-unknown-linux-musl)
+        if [[ -z "${CC_x86_64_unknown_linux_musl:-}" ]]; then
+            if ! command -v musl-gcc >/dev/null 2>&1; then
+                echo "❌ musl-gcc is required for $TARGET (install musl-tools)" >&2
+                exit 1
+            fi
+            export CC_x86_64_unknown_linux_musl=musl-gcc
+        fi
+        CARGO_FLAGS+=(--bin biblizap-server)
+        ;;
+    *)
+        CARGO_FLAGS+=(--bin biblizap-server)
+        ;;
+esac
+
 # Build backend with cargo
 echo "🛠️ Building Actix backend with Cargo..."
-SQLX_OFFLINE=true cargo build $CARGO_FLAGS
+SQLX_OFFLINE=true cargo build "${CARGO_FLAGS[@]}"
 
-echo "✅ Build ($BUILD_MODE) completed successfully!"
+echo "✅ Build (${BUILD_MODE}${TARGET:+ / $TARGET}) completed successfully!"
