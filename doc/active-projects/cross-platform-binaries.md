@@ -19,9 +19,9 @@ Produce portable, self-contained `biblizap-server` executables targeting Linux (
    - Verified static-pie compilation and tests with `musl-gcc` (`aws-lc-sys`, `zstd-sys`, `libsqlite3-sys`, `libmimalloc-sys`).
    - Added `--target <triple>` support to `build.sh` (`./build.sh --release --target x86_64-unknown-linux-musl`).
 
-2. **Windows Support (`x86_64-pc-windows-gnu` / `msvc`)**
-   - Add Windows-idiomatic config discovery (`%APPDATA%` / `USERPROFILE`) alongside existing Unix `/etc/biblizap` and XDG paths in `src/main.rs`.
-   - Verify cross-compilation from Linux (`cargo-zigbuild` / `mingw-w64`) and document running `biblizap-server.exe` with PostgreSQL.
+2. **Windows Support (`x86_64-pc-windows-gnu` / `msvc`) — Done**
+   - Added Windows config discovery (`%PROGRAMDATA%`, `%APPDATA%`, `%USERPROFILE%\.config`, `.\biblizap.toml`) alongside Unix `/etc/biblizap` and XDG paths in `src/config.rs`, with unit tests covering both Unix and Windows path resolution.
+   - Added `x86_64-pc-windows-gnu` (`mingw-w64`) support to `build.sh` and verified standalone `biblizap-server.exe` release build (links only stock Windows system/UCRT DLLs).
 
 3. **macOS Support (`aarch64-apple-darwin` / `x86_64-apple-darwin`) — Later**
-   - Evaluate CI runner build vs cross-compilation (`osxcross` / Apple SDK caveats for `ring` and `zstd-sys`) and add reproducible build instructions / release packaging.
+   - Evaluate CI runner build (`macos-latest`, noting GitLab SaaS free-tier runner constraints) vs cross-compilation (`osxcross` / Apple SDK caveats for `aws-lc-sys`, `zstd-sys`, `libsqlite3-sys`, and Apple system frameworks) and add reproducible build instructions / release packaging.

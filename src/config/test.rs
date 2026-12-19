@@ -260,3 +260,67 @@ use_cache = false
     );
     assert_eq!(config.use_cache, Some(false));
 }
+
+#[test]
+fn resolve_default_config_paths_handles_unix_and_windows() {
+    let unix_xdg = resolve_default_config_paths(false, |key| match key {
+        "XDG_CONFIG_HOME" => Some("/custom/xdg".to_string()),
+        "HOME" => Some("/home/alice".to_string()),
+        _ => None,
+    });
+    assert_eq!(
+        unix_xdg,
+        vec![
+            PathBuf::from("/etc/biblizap/biblizap.toml"),
+            PathBuf::from("/custom/xdg/biblizap/biblizap.toml"),
+            PathBuf::from("biblizap.toml"),
+        ]
+    );
+
+    let unix_home = resolve_default_config_paths(false, |key| match key {
+        "HOME" => Some("/home/alice".to_string()),
+        _ => None,
+    });
+    assert_eq!(
+        unix_home,
+        vec![
+            PathBuf::from("/etc/biblizap/biblizap.toml"),
+            PathBuf::from("/home/alice/.config/biblizap/biblizap.toml"),
+            PathBuf::from("biblizap.toml"),
+        ]
+    );
+
+    let win_appdata = resolve_default_config_paths(true, |key| match key {
+        "PROGRAMDATA" => Some("C:\\ProgramData".to_string()),
+        "APPDATA" => Some("C:\\Users\\alice\\AppData\\Roaming".to_string()),
+        "USERPROFILE" => Some("C:\\Users\\alice".to_string()),
+        _ => None,
+    });
+    assert_eq!(
+        win_appdata,
+        vec![
+            PathBuf::from("C:\\ProgramData")
+                .join("biblizap")
+                .join("biblizap.toml"),
+            PathBuf::from("C:\\Users\\alice\\AppData\\Roaming")
+                .join("biblizap")
+                .join("biblizap.toml"),
+            PathBuf::from("biblizap.toml"),
+        ]
+    );
+
+    let win_userprofile = resolve_default_config_paths(true, |key| match key {
+        "USERPROFILE" => Some("C:\\Users\\alice".to_string()),
+        _ => None,
+    });
+    assert_eq!(
+        win_userprofile,
+        vec![
+            PathBuf::from("C:\\Users\\alice")
+                .join(".config")
+                .join("biblizap")
+                .join("biblizap.toml"),
+            PathBuf::from("biblizap.toml"),
+        ]
+    );
+}

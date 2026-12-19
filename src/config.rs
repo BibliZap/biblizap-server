@@ -124,8 +124,8 @@ impl ServerConfig {
 r#"<bold><underline>Configuration:</underline></bold>
 Configuration files are searched in the following order:
     ./biblizap.toml
-    $XDG_CONFIG_HOME/biblizap/biblizap.toml (falls back to $HOME/.config/biblizap/biblizap.toml)
-    /etc/biblizap/biblizap.toml
+    Unix/macOS: $XDG_CONFIG_HOME/biblizap/biblizap.toml (or $HOME/.config/biblizap/biblizap.toml), then /etc/biblizap/biblizap.toml
+    Windows: %APPDATA%\biblizap\biblizap.toml (or %USERPROFILE%\.config\biblizap\biblizap.toml), then %PROGRAMDATA%\biblizap\biblizap.toml
 
 Use --config PATH to load only an explicit TOML file instead of searching.
 
@@ -177,23 +177,64 @@ pub struct Args {
     pub log_level: tracing_subscriber::filter::LevelFilter,
 }
 
+fn non_empty_env(env_var: &impl Fn(&str) -> Option<String>, name: &str) -> Option<String> {
+    env_var(name).filter(|value| !value.is_empty())
+}
+
+fn resolve_default_config_paths(
+    is_windows: bool,
+    env_var: impl Fn(&str) -> Option<String>,
+) -> Vec<PathBuf> {
+    let mut paths = Vec::new();
+
+    if is_windows {
+        // Precedence (lowest -> highest): %PROGRAMDATA%\biblizap -> %APPDATA%\biblizap (or %USERPROFILE%\.config\biblizap) -> .\biblizap.toml
+        if let Some(program_data) = non_empty_env(&env_var, "PROGRAMDATA") {
+            paths.push(
+                PathBuf::from(program_data)
+                    .join("biblizap")
+                    .join("biblizap.toml"),
+            );
+        }
+        if let Some(app_data) = non_empty_env(&env_var, "APPDATA") {
+            paths.push(
+                PathBuf::from(app_data)
+                    .join("biblizap")
+                    .join("biblizap.toml"),
+            );
+        } else if let Some(user_profile) = non_empty_env(&env_var, "USERPROFILE") {
+            paths.push(
+                PathBuf::from(user_profile)
+                    .join(".config")
+                    .join("biblizap")
+                    .join("biblizap.toml"),
+            );
+        }
+    } else {
+        // Precedence (lowest -> highest): /etc/biblizap -> $XDG_CONFIG_HOME (or $HOME/.config) -> ./biblizap.toml
+        paths.push(PathBuf::from("/etc/biblizap/biblizap.toml"));
+        if let Some(xdg) = non_empty_env(&env_var, "XDG_CONFIG_HOME") {
+            paths.push(PathBuf::from(xdg).join("biblizap").join("biblizap.toml"));
+        } else if let Some(home) = non_empty_env(&env_var, "HOME") {
+            paths.push(
+                PathBuf::from(home)
+                    .join(".config")
+                    .join("biblizap")
+                    .join("biblizap.toml"),
+            );
+        }
+    }
+
+    paths.push(PathBuf::from("biblizap.toml"));
+    paths
+}
+
 fn config_file_paths(config_arg: Option<&PathBuf>) -> Vec<PathBuf> {
     if let Some(config_path) = config_arg {
         return vec![config_path.clone()];
     }
 
-    // Precedence (highest -> lowest): ./biblizap.toml > $XDG_CONFIG_HOME/biblizap/biblizap.toml > /etc/biblizap/biblizap.toml
-    // Use XDG_CONFIG_HOME if present, otherwise fall back to $HOME/.config.
-    let user_config_dir = env::var("XDG_CONFIG_HOME").ok().unwrap_or_else(|| {
-        let home = env::var("HOME").unwrap_or_default();
-        format!("{home}/.config")
-    });
-
-    vec![
-        PathBuf::from("/etc/biblizap/biblizap.toml"),
-        PathBuf::from(format!("{user_config_dir}/biblizap/biblizap.toml")),
-        PathBuf::from("biblizap.toml"),
-    ]
+    resolve_default_config_paths(cfg!(windows), |key| env::var(key).ok())
 }
 
 fn unknown_config_keys<T: conf::Source>(source: &T) -> Result<Vec<String>, conf::ConfigError> {

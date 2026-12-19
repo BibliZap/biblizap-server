@@ -86,6 +86,19 @@ case "$TARGET" in
         fi
         CARGO_FLAGS+=(--bin biblizap-server)
         ;;
+    x86_64-pc-windows-gnu)
+        if [[ -z "${CC_x86_64_pc_windows_gnu:-}" ]]; then
+            if ! command -v x86_64-w64-mingw32-gcc >/dev/null 2>&1; then
+                echo "❌ x86_64-w64-mingw32-gcc is required for $TARGET (install mingw-w64)" >&2
+                exit 1
+            fi
+            export CC_x86_64_pc_windows_gnu=x86_64-w64-mingw32-gcc
+        fi
+        if [[ -z "${CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER:-}" ]]; then
+            export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc
+        fi
+        CARGO_FLAGS+=(--bin biblizap-server)
+        ;;
     *)
         CARGO_FLAGS+=(--bin biblizap-server)
         ;;

@@ -67,6 +67,12 @@ Using BibliZap in a review? See [How to report a BibliZap search](https://bibliz
     ./build.sh --release --target x86_64-unknown-linux-musl
     ```
 
+    To cross-compile a standalone Windows binary (`x86_64-pc-windows-gnu`, requires `mingw-w64` and `rustup target add x86_64-pc-windows-gnu`):
+    ```bash
+    ./build.sh --release --target x86_64-pc-windows-gnu
+    ```
+    Output: `target/x86_64-pc-windows-gnu/release/biblizap-server.exe` (works out of the box with the default local SQLite database or PostgreSQL).
+
     This script will:
     - Build the Yew frontend with `trunk build --cargo-profile wasm-release`
     - Update `frontend/dist` only when the generated assets differ
@@ -126,9 +132,8 @@ The server configuration precedence is highest to lowest:
 1. Command-line flags (CLI)
 2. `BIBLIZAP_` environment variables
 3. `./biblizap.toml`
-4. `$XDG_CONFIG_HOME/biblizap/biblizap.toml`
-5. `$HOME/.config/biblizap/biblizap.toml`
-6. `/etc/biblizap/biblizap.toml`
+4. User config: `$XDG_CONFIG_HOME/biblizap/biblizap.toml` or `$HOME/.config/biblizap/biblizap.toml` (Windows: `%APPDATA%\biblizap\biblizap.toml` or `%USERPROFILE%\.config\biblizap\biblizap.toml`)
+5. System config: `/etc/biblizap/biblizap.toml` (Windows: `%PROGRAMDATA%\biblizap\biblizap.toml`)
 
 Passing `--config PATH` disables file discovery and loads that explicit TOML file.
 Environment variables and CLI options still override its values. Keep a TOML file
