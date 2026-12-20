@@ -11,7 +11,7 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --release)
             BUILD_MODE="release"
-            TRUNK_FLAGS=(--cargo-profile wasm-release)
+            TRUNK_FLAGS=(--release --cargo-profile wasm-release)
             CARGO_FLAGS+=(--release)
             shift
             ;;

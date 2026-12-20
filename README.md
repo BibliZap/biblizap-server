@@ -74,7 +74,7 @@ Using BibliZap in a review? See [How to report a BibliZap search](https://bibliz
     Output: `target/x86_64-pc-windows-gnu/release/biblizap-server.exe` (works out of the box with the default local SQLite database or PostgreSQL).
 
     This script will:
-    - Build the Yew frontend with `trunk build --cargo-profile wasm-release`
+    - Build the Yew frontend with `trunk build --release --cargo-profile wasm-release` (`wasm-opt -Oz`)
     - Update `frontend/dist` only when the generated assets differ
     - Compile the Actix backend with `cargo build --release` using the
       versioned SQLx offline query metadata; no build-time database is required
