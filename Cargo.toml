@@ -62,10 +62,15 @@ mimalloc = "0.1"
 [build-dependencies]
 static-files = "0.3.1"
 change-detection = "1.2"
-# Backend: optimize for speed (default opt-level = 3)
+# Backend: optimize for speed (default opt-level = 3) while trimming symbols and dead code
+[profile.release]
+strip = "symbols"
+lto = "thin"
 
 [profile.wasm-release]
 inherits = "release"
 opt-level = "z"
 lto = true
 codegen-units = 1
+# Preserve the `target_features` custom section for `wasm-opt`; `wasm-opt -Oz` strips the output.
+strip = "none"
