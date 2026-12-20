@@ -132,10 +132,10 @@ pub fn how_it_works() -> Html {
             <div class="container">
                 <div class="row">
                     <div class="col-md">
-                        <img src="icons/BibliZapFig1.1.svg" class="p-3 img-fluid"/>
+                        <img src="icons/BibliZapFig1.1.svg" alt="Bidirectional citation searching diagram" class="p-3 img-fluid"/>
                     </div>
                     <div class="col-md">
-                        <img src="icons/BibliZapFig1.1.svg" class="p-3 img-fluid"/>
+                        <img src="icons/BibliZapFig1.2.svg" alt="Scoring and ranking across all depths diagram" class="p-3 img-fluid"/>
                     </div>
                 </div>
             </div>

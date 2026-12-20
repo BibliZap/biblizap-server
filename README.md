@@ -1,6 +1,13 @@
-# Biblizap Server
-
-A server and frontend application for performing snowball searches on academic literature using the Lens.org API.
+<div align="center">
+  <img src="frontend/icons/biblizap-snowball-round-fill.svg" alt="BibliZap logo" width="112" />
+  <h1>Biblizap Server</h1>
+  <p>A self-contained server and frontend application for performing multi-level snowball searches on academic literature using the Lens.org API.</p>
+  <p>
+    <a href="https://github.com/BibliZap/biblizap-server/releases/latest">Releases</a> ·
+    <a href="CHANGELOG.md">Changelog</a> ·
+    <a href="https://biblizap.org">biblizap.org</a>
+  </p>
+</div>
 
 ## Project Description
 
@@ -10,6 +17,20 @@ This repository contains the backend server (built with Rust and Actix-web) and 
 
 The [browser extension](extension/README.md) shares one source across Firefox and
 Chrome. Run `./extension/package.sh` to build both extension packages.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="doc/assets/BibliZapFig1.1-dark.svg" />
+    <img src="frontend/icons/BibliZapFig1.1.svg" alt="Bidirectional citation searching diagram" width="100%" />
+  </picture>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="doc/assets/BibliZapFig1.2-dark.svg" />
+    <img src="frontend/icons/BibliZapFig1.2.svg" alt="Scoring and ranking across all depths diagram" width="100%" />
+  </picture>
+</p>
 
 ## Published evaluation and reporting
 

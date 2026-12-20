@@ -1,0 +1,340 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 668" width="960" height="668" role="img" aria-labelledby="title desc">
+  <title id="title">Bidirectional Citation Searching (Snowballing)</title>
+  <desc id="desc">Dark-theme diagram showing how BibliZap starts from seed papers (Depth 0) and recursively expands every paper in both directions — backward references (Cite, teal) and forward citations (Cited by, blue) — across Depth 1, Depth 2, and up to depth N. Each child inherits its parent's path count, summed across incoming paths (for example, D2 center receives 2 + 2 = 4 paths).</desc>
+
+  <defs>
+    <filter id="card-shadow" x="-15%" y="-15%" width="130%" height="145%">
+      <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#020617" flood-opacity="0.45"/>
+    </filter>
+    <filter id="frame-shadow" x="-4%" y="-4%" width="108%" height="110%">
+      <feDropShadow dx="0" dy="8" stdDeviation="14" flood-color="#020617" flood-opacity="0.50"/>
+    </filter>
+    <filter id="glow-amber" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="0" stdDeviation="5" flood-color="#F59E0B" flood-opacity="0.35"/>
+    </filter>
+    <filter id="glow-amber-strong" x="-35%" y="-35%" width="170%" height="170%">
+      <feDropShadow dx="0" dy="0" stdDeviation="7" flood-color="#F59E0B" flood-opacity="0.50"/>
+    </filter>
+
+    <!-- Gradients (deep slate GitHub-dark-friendly palette) -->
+    <linearGradient id="bg-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#161B22"/>
+      <stop offset="100%" stop-color="#0D1117"/>
+    </linearGradient>
+    <linearGradient id="tier0-grad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#161B22"/>
+      <stop offset="50%" stop-color="#1C2330"/>
+      <stop offset="100%" stop-color="#161B22"/>
+    </linearGradient>
+    <linearGradient id="tier1-grad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0F2928" stop-opacity="0.90"/>
+      <stop offset="50%" stop-color="#161E2B" stop-opacity="0.92"/>
+      <stop offset="100%" stop-color="#112240" stop-opacity="0.90"/>
+    </linearGradient>
+    <linearGradient id="tier2-grad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#161F2C" stop-opacity="0.90"/>
+      <stop offset="50%" stop-color="#1E293B" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#161F2C" stop-opacity="0.90"/>
+    </linearGradient>
+    <linearGradient id="bridge-accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#2DD4BF"/>
+      <stop offset="100%" stop-color="#60A5FA"/>
+    </linearGradient>
+
+    <pattern id="dot-grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="12" cy="12" r="0.9" fill="#475569" fill-opacity="0.32"/>
+    </pattern>
+
+    <!-- Luminous arrowheads for dark background -->
+    <marker id="arrow-teal" viewBox="0 0 10 10" refX="8.2" refY="5" markerWidth="5.8" markerHeight="5.8" orient="auto">
+      <path d="M 1 1.5 L 8.8 5 L 1 8.5 L 2.8 5 Z" fill="#2DD4BF"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="8.2" refY="5" markerWidth="5.8" markerHeight="5.8" orient="auto">
+      <path d="M 1 1.5 L 8.8 5 L 1 8.5 L 2.8 5 Z" fill="#60A5FA"/>
+    </marker>
+    <marker id="arrow-teal-soft" viewBox="0 0 10 10" refX="8.2" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto">
+      <path d="M 1 1.5 L 8.8 5 L 1 8.5 L 2.8 5 Z" fill="#2DD4BF" fill-opacity="0.65"/>
+    </marker>
+    <marker id="arrow-blue-soft" viewBox="0 0 10 10" refX="8.2" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto">
+      <path d="M 1 1.5 L 8.8 5 L 1 8.5 L 2.8 5 Z" fill="#60A5FA" fill-opacity="0.65"/>
+    </marker>
+
+    <!-- Reusable paper card variants (dark theme) -->
+    <g id="paper-seed" filter="url(#card-shadow)">
+      <path d="M -19,-29 L 13,-29 L 24,-18 L 24,24 Q 24,29 19,29 L -19,29 Q -24,29 -24,24 L -24,-24 Q -24,-29 -19,-29 Z"
+            fill="#1E293B" stroke="#E2E8F0" stroke-width="1.7" stroke-linejoin="round"/>
+      <path d="M 13,-29 L 13,-18 L 24,-18 Z" fill="#422006" stroke="#E2E8F0" stroke-width="1.3" stroke-linejoin="round"/>
+      <rect x="-17" y="-20" width="24" height="4.2" rx="2.1" fill="#F59E0B"/>
+      <rect x="-17" y="-9" width="33" height="2.8" rx="1.4" fill="#CBD5E1"/>
+      <rect x="-17" y="-2" width="29" height="2.8" rx="1.4" fill="#64748B"/>
+      <rect x="-17" y="5" width="33" height="2.8" rx="1.4" fill="#64748B"/>
+      <rect x="-17" y="12" width="24" height="2.8" rx="1.4" fill="#475569"/>
+      <rect x="-17" y="19" width="16" height="2.8" rx="1.4" fill="#475569"/>
+    </g>
+
+    <g id="paper-d1-teal" filter="url(#card-shadow)">
+      <path d="M -16,-26 L 11,-26 L 21,-16 L 21,21 Q 21,26 16,26 L -16,26 Q -21,26 -21,21 L -21,-21 Q -21,-26 -16,-26 Z"
+            fill="#0F1F24" stroke="#2DD4BF" stroke-width="1.6" stroke-linejoin="round"/>
+      <path d="M 11,-26 L 11,-16 L 21,-16 Z" fill="#134E4A" stroke="#2DD4BF" stroke-width="1.2" stroke-linejoin="round"/>
+      <rect x="-14" y="-17" width="19" height="3.8" rx="1.9" fill="#2DD4BF"/>
+      <rect x="-14" y="-7" width="28" height="2.5" rx="1.25" fill="#CBD5E1"/>
+      <rect x="-14" y="-0.5" width="24" height="2.5" rx="1.25" fill="#64748B"/>
+      <rect x="-14" y="6" width="28" height="2.5" rx="1.25" fill="#475569"/>
+      <rect x="-14" y="12.5" width="18" height="2.5" rx="1.25" fill="#475569"/>
+    </g>
+
+    <g id="paper-d1-blue" filter="url(#card-shadow)">
+      <path d="M -16,-26 L 11,-26 L 21,-16 L 21,21 Q 21,26 16,26 L -16,26 Q -21,26 -21,21 L -21,-21 Q -21,-26 -16,-26 Z"
+            fill="#101C30" stroke="#60A5FA" stroke-width="1.6" stroke-linejoin="round"/>
+      <path d="M 11,-26 L 11,-16 L 21,-16 Z" fill="#1E3A8A" stroke="#60A5FA" stroke-width="1.2" stroke-linejoin="round"/>
+      <rect x="-14" y="-17" width="19" height="3.8" rx="1.9" fill="#60A5FA"/>
+      <rect x="-14" y="-7" width="28" height="2.5" rx="1.25" fill="#CBD5E1"/>
+      <rect x="-14" y="-0.5" width="24" height="2.5" rx="1.25" fill="#64748B"/>
+      <rect x="-14" y="6" width="28" height="2.5" rx="1.25" fill="#475569"/>
+      <rect x="-14" y="12.5" width="18" height="2.5" rx="1.25" fill="#475569"/>
+    </g>
+
+    <g id="paper-d2-teal" filter="url(#card-shadow)">
+      <path d="M -13,-23 L 9,-23 L 18,-14 L 18,18 Q 18,23 13,23 L -13,23 Q -18,23 -18,18 L -18,-18 Q -18,-23 -13,-23 Z"
+            fill="#0F1F24" stroke="#2DD4BF" stroke-width="1.45" stroke-linejoin="round"/>
+      <path d="M 9,-23 L 9,-14 L 18,-14 Z" fill="#134E4A" stroke="#2DD4BF" stroke-width="1.1" stroke-linejoin="round"/>
+      <rect x="-12" y="-15" width="16" height="3.2" rx="1.6" fill="#2DD4BF"/>
+      <rect x="-12" y="-6" width="24" height="2.2" rx="1.1" fill="#CBD5E1"/>
+      <rect x="-12" y="0" width="20" height="2.2" rx="1.1" fill="#64748B"/>
+      <rect x="-12" y="6" width="24" height="2.2" rx="1.1" fill="#475569"/>
+      <rect x="-12" y="12" width="15" height="2.2" rx="1.1" fill="#475569"/>
+    </g>
+
+    <g id="paper-d2-blue" filter="url(#card-shadow)">
+      <path d="M -13,-23 L 9,-23 L 18,-14 L 18,18 Q 18,23 13,23 L -13,23 Q -18,23 -18,18 L -18,-18 Q -18,-23 -13,-23 Z"
+            fill="#101C30" stroke="#60A5FA" stroke-width="1.45" stroke-linejoin="round"/>
+      <path d="M 9,-23 L 9,-14 L 18,-14 Z" fill="#1E3A8A" stroke="#60A5FA" stroke-width="1.1" stroke-linejoin="round"/>
+      <rect x="-12" y="-15" width="16" height="3.2" rx="1.6" fill="#60A5FA"/>
+      <rect x="-12" y="-6" width="24" height="2.2" rx="1.1" fill="#CBD5E1"/>
+      <rect x="-12" y="0" width="20" height="2.2" rx="1.1" fill="#64748B"/>
+      <rect x="-12" y="6" width="24" height="2.2" rx="1.1" fill="#475569"/>
+      <rect x="-12" y="12" width="15" height="2.2" rx="1.1" fill="#475569"/>
+    </g>
+
+    <g id="paper-d2-both" filter="url(#glow-amber)">
+      <path d="M -14,-24 L 10,-24 L 19,-15 L 19,19 Q 19,24 14,24 L -14,24 Q -19,24 -19,19 L -19,-19 Q -19,-24 -14,-24 Z"
+            fill="#271E0F" stroke="#F59E0B" stroke-width="1.8" stroke-linejoin="round"/>
+      <path d="M 10,-24 L 10,-15 L 19,-15 Z" fill="#78350F" stroke="#F59E0B" stroke-width="1.2" stroke-linejoin="round"/>
+      <rect x="-12.5" y="-15.5" width="17" height="3.4" rx="1.7" fill="url(#bridge-accent)"/>
+      <rect x="-12.5" y="-6.5" width="25" height="2.3" rx="1.15" fill="#E2E8F0"/>
+      <rect x="-12.5" y="-0.2" width="21" height="2.3" rx="1.15" fill="#94A3B8"/>
+      <rect x="-12.5" y="6.1" width="25" height="2.3" rx="1.15" fill="#64748B"/>
+      <rect x="-12.5" y="12.4" width="16" height="2.3" rx="1.15" fill="#64748B"/>
+    </g>
+
+    <g id="paper-d2-top" filter="url(#glow-amber-strong)">
+      <path d="M -14,-24 L 10,-24 L 19,-15 L 19,19 Q 19,24 14,24 L -14,24 Q -19,24 -19,19 L -19,-19 Q -19,-24 -14,-24 Z"
+            fill="#3B2306" stroke="#FBBF24" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M 10,-24 L 10,-15 L 19,-15 Z" fill="#92400E" stroke="#FBBF24" stroke-width="1.3" stroke-linejoin="round"/>
+      <rect x="-12.5" y="-15.5" width="17" height="3.4" rx="1.7" fill="url(#bridge-accent)"/>
+      <rect x="-12.5" y="-6.5" width="25" height="2.3" rx="1.15" fill="#F8FAFC"/>
+      <rect x="-12.5" y="-0.2" width="21" height="2.3" rx="1.15" fill="#CBD5E1"/>
+      <rect x="-12.5" y="6.1" width="25" height="2.3" rx="1.15" fill="#94A3B8"/>
+      <rect x="-12.5" y="12.4" width="16" height="2.3" rx="1.15" fill="#94A3B8"/>
+    </g>
+
+    <!-- Path-count badges -->
+    <g id="badge-x2">
+      <circle cx="0" cy="0" r="10.2" fill="#D97706" stroke="#0D1117" stroke-width="2"/>
+      <text x="0" y="3.4" text-anchor="middle" font-family="Inter, 'Segoe UI', 'Liberation Sans', 'Noto Sans', Arial, sans-serif" font-size="9.2" font-weight="700" fill="#FFFFFF">×2</text>
+    </g>
+    <g id="badge-x3">
+      <circle cx="0" cy="0" r="11" fill="#F59E0B" stroke="#0D1117" stroke-width="2"/>
+      <text x="0" y="3.6" text-anchor="middle" font-family="Inter, 'Segoe UI', 'Liberation Sans', 'Noto Sans', Arial, sans-serif" font-size="9.8" font-weight="750" fill="#0F172A">×3</text>
+    </g>
+    <g id="badge-x4">
+      <circle cx="0" cy="0" r="12" fill="#FBBF24" stroke="#0D1117" stroke-width="2.2"/>
+      <text x="0" y="3.8" text-anchor="middle" font-family="Inter, 'Segoe UI', 'Liberation Sans', 'Noto Sans', Arial, sans-serif" font-size="10.5" font-weight="800" fill="#0F172A">×4</text>
+    </g>
+
+    <style>
+      .sans { font-family: Inter, 'Segoe UI', 'Liberation Sans', 'Noto Sans', Arial, sans-serif; }
+      .edge-teal { fill: none; stroke: #2DD4BF; stroke-linecap: round; }
+      .edge-blue { fill: none; stroke: #60A5FA; stroke-linecap: round; }
+    </style>
+  </defs>
+
+  <!-- Outer Rounded Frame -->
+  <rect x="14" y="12" width="932" height="644" rx="20" fill="url(#bg-grad)" stroke="#30363D" stroke-width="1.3" filter="url(#frame-shadow)"/>
+  <rect x="28" y="106" width="904" height="492" rx="14" fill="url(#dot-grid)"/>
+
+  <!-- Header -->
+  <text x="44" y="54.5" class="sans" font-size="22" font-weight="700" letter-spacing="-0.02em" fill="#F8FAFC">Bidirectional Citation Searching</text>
+  <text x="44" y="79" class="sans" font-size="13" font-weight="400" fill="#94A3B8">Every discovered paper expands in both directions; children inherit and sum their parents' path counts.</text>
+  <line x1="44" y1="96" x2="916" y2="96" stroke="#30363D" stroke-width="1.2"/>
+
+  <!-- ================= TIER BANDS ================= -->
+  <rect x="44" y="114" width="872" height="106" rx="14" fill="url(#tier0-grad)" stroke="#30363D" stroke-width="1.2"/>
+  <rect x="60" y="132" width="66" height="20" rx="10" fill="#422006" stroke="#D97706" stroke-width="1"/>
+  <text x="93" y="145.5" text-anchor="middle" class="sans" font-size="9.5" font-weight="700" letter-spacing="0.07em" fill="#FCD34D">DEPTH 0</text>
+  <text x="62" y="170" class="sans" font-size="12" font-weight="600" fill="#E2E8F0">Seed Papers</text>
+  <text x="62" y="186" class="sans" font-size="10.5" fill="#94A3B8">DOI / PMID input</text>
+
+  <rect x="44" y="294" width="872" height="104" rx="14" fill="url(#tier1-grad)" stroke="#334155" stroke-width="1.2"/>
+  <rect x="60" y="310" width="66" height="20" rx="10" fill="#334155"/>
+  <text x="93" y="323.5" text-anchor="middle" class="sans" font-size="9.5" font-weight="700" letter-spacing="0.07em" fill="#E2E8F0">DEPTH 1</text>
+  <text x="62" y="348" class="sans" font-size="12" font-weight="600" fill="#E2E8F0">Direct Links</text>
+  <text x="62" y="364" class="sans" font-size="10.5" fill="#94A3B8">First expansion</text>
+
+  <rect x="44" y="452" width="872" height="94" rx="14" fill="url(#tier2-grad)" stroke="#334155" stroke-width="1.2"/>
+  <rect x="60" y="468" width="66" height="20" rx="10" fill="#475569"/>
+  <text x="93" y="481.5" text-anchor="middle" class="sans" font-size="9.5" font-weight="700" letter-spacing="0.07em" fill="#F8FAFC">DEPTH 2</text>
+  <text x="62" y="506" class="sans" font-size="11.5" font-weight="600" fill="#E2E8F0">Expanded</text>
+  <text x="62" y="520" class="sans" font-size="11.5" font-weight="600" fill="#E2E8F0">Network</text>
+
+  <rect x="372" y="122" width="216" height="90" rx="18" fill="#422006" fill-opacity="0.34" stroke="#D97706" stroke-width="1.2" stroke-dasharray="5 4"/>
+
+  <!-- ================= EDGES: TIER 0 -> TIER 1 (weight = 1 each) ================= -->
+  <path class="edge-teal" stroke-width="1.9" stroke-opacity="0.82" marker-end="url(#arrow-teal)"
+        d="M 412,203 C 384,264 268,248 219,314"/>
+  <path class="edge-teal" stroke-width="1.9" stroke-opacity="0.84" marker-end="url(#arrow-teal)"
+        d="M 420,203 C 402,254 344,258 321,314"/>
+  <path class="edge-teal" stroke-width="2" stroke-opacity="0.90" marker-end="url(#arrow-teal)"
+        d="M 426,203 L 426,314"/>
+  <path class="edge-teal" stroke-width="2" stroke-opacity="0.82" marker-end="url(#arrow-teal)"
+        d="M 520,203 C 492,256 464,258 433,314"/>
+
+  <path class="edge-blue" stroke-width="2" stroke-opacity="0.82" marker-end="url(#arrow-blue)"
+        d="M 440,203 C 468,256 496,258 527,314"/>
+  <path class="edge-blue" stroke-width="2" stroke-opacity="0.90" marker-end="url(#arrow-blue)"
+        d="M 534,203 L 534,314"/>
+  <path class="edge-blue" stroke-width="1.9" stroke-opacity="0.84" marker-end="url(#arrow-blue)"
+        d="M 540,203 C 558,254 616,258 639,314"/>
+  <path class="edge-blue" stroke-width="1.9" stroke-opacity="0.82" marker-end="url(#arrow-blue)"
+        d="M 548,203 C 576,264 692,248 741,314"/>
+
+  <!-- ================= DIRECTIONAL CALLOUT PILLS ================= -->
+  <g transform="translate(148, 256)">
+    <rect x="-100" y="-22" width="200" height="44" rx="12" fill="#0F2928" stroke="#2DD4BF" stroke-width="1.2" filter="url(#card-shadow)"/>
+    <text x="0" y="-3" text-anchor="middle" class="sans" font-size="12.5" font-weight="700" fill="#5EEAD4">↙  Cite · Backward</text>
+    <text x="0" y="13" text-anchor="middle" class="sans" font-size="10.5" fill="#CBD5E1">References cited by these papers</text>
+  </g>
+  <g transform="translate(812, 256)">
+    <rect x="-100" y="-22" width="200" height="44" rx="12" fill="#112240" stroke="#60A5FA" stroke-width="1.2" filter="url(#card-shadow)"/>
+    <text x="0" y="-3" text-anchor="middle" class="sans" font-size="12.5" font-weight="700" fill="#93C5FD">Cited by · Forward  ↘</text>
+    <text x="0" y="13" text-anchor="middle" class="sans" font-size="10.5" fill="#CBD5E1">Later papers citing these papers</text>
+  </g>
+
+  <!-- ================= EDGES: TIER 1 -> TIER 2 (thicker edges carry parent count = 2!) ================= -->
+  <path class="edge-teal" stroke-width="1.5" stroke-opacity="0.76" marker-end="url(#arrow-teal)"
+        d="M 204,372 C 194,412 178,424 168,471"/>
+  <path class="edge-teal" stroke-width="1.5" stroke-opacity="0.76" marker-end="url(#arrow-teal)"
+        d="M 216,372 C 220,410 225,432 230,471"/>
+  <path class="edge-blue" stroke-width="1.5" stroke-opacity="0.78" marker-end="url(#arrow-blue)"
+        d="M 228,372 C 244,414 270,426 288,470"/>
+
+  <path class="edge-teal" stroke-width="1.5" stroke-opacity="0.78" marker-end="url(#arrow-teal)"
+        d="M 312,372 C 305,412 299,432 295,470"/>
+  <path class="edge-blue" stroke-width="1.5" stroke-opacity="0.76" marker-end="url(#arrow-blue)"
+        d="M 332,372 C 354,418 390,424 412,470"/>
+
+  <path class="edge-teal" stroke-width="2.5" stroke-opacity="0.92" marker-end="url(#arrow-teal)"
+        d="M 415,372 C 396,418 372,424 354,471"/>
+  <path class="edge-teal" stroke-width="2.5" stroke-opacity="0.92" marker-end="url(#arrow-teal)"
+        d="M 426,372 C 424,410 421,432 420,470"/>
+  <path class="edge-blue" stroke-width="2.5" stroke-opacity="0.94" marker-end="url(#arrow-blue)"
+        d="M 437,372 C 451,412 466,430 476,470"/>
+
+  <path class="edge-teal" stroke-width="2.5" stroke-opacity="0.94" marker-end="url(#arrow-teal)"
+        d="M 523,372 C 509,412 494,430 484,470"/>
+  <path class="edge-blue" stroke-width="2.5" stroke-opacity="0.92" marker-end="url(#arrow-blue)"
+        d="M 534,372 C 536,410 539,432 540,470"/>
+  <path class="edge-blue" stroke-width="2.5" stroke-opacity="0.92" marker-end="url(#arrow-blue)"
+        d="M 545,372 C 564,418 588,424 606,471"/>
+
+  <path class="edge-teal" stroke-width="1.5" stroke-opacity="0.76" marker-end="url(#arrow-teal)"
+        d="M 628,372 C 606,418 570,424 548,470"/>
+  <path class="edge-blue" stroke-width="1.5" stroke-opacity="0.78" marker-end="url(#arrow-blue)"
+        d="M 648,372 C 655,412 661,432 665,470"/>
+
+  <path class="edge-teal" stroke-width="1.5" stroke-opacity="0.78" marker-end="url(#arrow-teal)"
+        d="M 732,372 C 716,414 690,426 672,470"/>
+  <path class="edge-blue" stroke-width="1.5" stroke-opacity="0.76" marker-end="url(#arrow-blue)"
+        d="M 744,372 C 740,410 735,432 730,471"/>
+  <path class="edge-blue" stroke-width="1.5" stroke-opacity="0.76" marker-end="url(#arrow-blue)"
+        d="M 756,372 C 766,412 782,424 792,471"/>
+
+  <!-- ================= PAPER NODES ================= -->
+  <text x="426" y="138" text-anchor="middle" class="sans" font-size="10" font-weight="700" letter-spacing="0.02em" fill="#FCD34D">Seed A</text>
+  <text x="534" y="138" text-anchor="middle" class="sans" font-size="10" font-weight="700" letter-spacing="0.02em" fill="#FCD34D">Seed B</text>
+  <use href="#paper-seed" transform="translate(426, 174)"/>
+  <use href="#paper-seed" transform="translate(534, 174)"/>
+
+  <use href="#paper-d1-teal" transform="translate(216, 346)"/>
+  <use href="#paper-d1-teal" transform="translate(321, 346)"/>
+  <use href="#paper-d1-teal" transform="translate(426, 346)"/>
+  <use href="#paper-d1-blue" transform="translate(534, 346)"/>
+  <use href="#paper-d1-blue" transform="translate(639, 346)"/>
+  <use href="#paper-d1-blue" transform="translate(744, 346)"/>
+  <use href="#badge-x2" transform="translate(447, 321)"/>
+  <use href="#badge-x2" transform="translate(555, 321)"/>
+
+  <use href="#paper-d2-teal" transform="translate(168, 499)"/>
+  <use href="#paper-d2-teal" transform="translate(230, 499)"/>
+  <use href="#paper-d2-both" transform="translate(292, 499)"/>
+  <use href="#paper-d2-teal" transform="translate(354, 499)"/>
+  <use href="#paper-d2-both" transform="translate(416, 499)"/>
+  <use href="#paper-d2-top"  transform="translate(480, 499)"/>
+  <use href="#paper-d2-both" transform="translate(544, 499)"/>
+  <use href="#paper-d2-blue" transform="translate(606, 499)"/>
+  <use href="#paper-d2-both" transform="translate(668, 499)"/>
+  <use href="#paper-d2-blue" transform="translate(730, 499)"/>
+  <use href="#paper-d2-blue" transform="translate(792, 499)"/>
+  <use href="#badge-x2" transform="translate(311, 476)"/>
+  <use href="#badge-x2" transform="translate(372, 476)"/>
+  <use href="#badge-x3" transform="translate(435, 476)"/>
+  <use href="#badge-x4" transform="translate(500, 475)"/>
+  <use href="#badge-x3" transform="translate(563, 476)"/>
+  <use href="#badge-x2" transform="translate(624, 476)"/>
+  <use href="#badge-x2" transform="translate(687, 476)"/>
+
+  <!-- ================= RECURSIVE TRANSITION STEP ================= -->
+  <g stroke-dasharray="4 4" stroke-width="1.6" stroke-linecap="round" fill="none">
+    <path d="M 226,552 C 216,568 206,576 196,588" stroke="#2DD4BF" stroke-opacity="0.62" marker-end="url(#arrow-teal-soft)"/>
+    <path d="M 234,552 C 244,568 254,576 264,588" stroke="#60A5FA" stroke-opacity="0.62" marker-end="url(#arrow-blue-soft)"/>
+    <path d="M 726,552 C 716,568 706,576 696,588" stroke="#2DD4BF" stroke-opacity="0.62" marker-end="url(#arrow-teal-soft)"/>
+    <path d="M 734,552 C 744,568 754,576 764,588" stroke="#60A5FA" stroke-opacity="0.62" marker-end="url(#arrow-blue-soft)"/>
+  </g>
+
+  <g transform="translate(480, 574)">
+    <rect x="-158" y="-16" width="316" height="32" rx="16" fill="#161B22" stroke="#475569" stroke-width="1.2" stroke-dasharray="4 3" filter="url(#card-shadow)"/>
+    <text x="0" y="4" text-anchor="middle" class="sans" font-size="11.5" font-weight="600" fill="#E2E8F0">Repeats in both directions up to depth N</text>
+  </g>
+
+  <!-- ================= LEGEND FOOTER ================= -->
+  <line x1="44" y1="604" x2="916" y2="604" stroke="#30363D" stroke-width="1.2"/>
+
+  <g transform="translate(480, 628)">
+    <g transform="translate(-410, 0)">
+      <rect x="0" y="-7.5" width="13" height="15" rx="2.5" fill="#1E293B" stroke="#E2E8F0" stroke-width="1.5"/>
+      <rect x="2.5" y="-4" width="8" height="2.4" rx="1.2" fill="#F59E0B"/>
+      <text x="20" y="4" class="sans" font-size="11.2" font-weight="500" fill="#CBD5E1">Seed (DOI / PMID)</text>
+    </g>
+
+    <g transform="translate(-254, 0)">
+      <line x1="0" y1="0" x2="24" y2="0" stroke="#2DD4BF" stroke-width="2.4" stroke-linecap="round" marker-end="url(#arrow-teal)"/>
+      <text x="33" y="4" class="sans" font-size="11.2" font-weight="500" fill="#CBD5E1">Backward (Cite)</text>
+    </g>
+
+    <g transform="translate(-104, 0)">
+      <line x1="0" y1="0" x2="24" y2="0" stroke="#60A5FA" stroke-width="2.4" stroke-linecap="round" marker-end="url(#arrow-blue)"/>
+      <text x="33" y="4" class="sans" font-size="11.2" font-weight="500" fill="#CBD5E1">Forward (Cited by)</text>
+    </g>
+
+    <g transform="translate(54, 0)">
+      <circle cx="8" cy="0" r="8" fill="#D97706"/>
+      <text x="8" y="3" text-anchor="middle" class="sans" font-size="7.8" font-weight="700" fill="#FFFFFF">×2</text>
+      <circle cx="28" cy="0" r="8.5" fill="#F59E0B"/>
+      <text x="28" y="3.1" text-anchor="middle" class="sans" font-size="8" font-weight="750" fill="#0F172A">×3</text>
+      <circle cx="49" cy="0" r="9" fill="#FBBF24"/>
+      <text x="49" y="3.2" text-anchor="middle" class="sans" font-size="8.2" font-weight="800" fill="#0F172A">×4</text>
+      <text x="65" y="4" class="sans" font-size="11.2" font-weight="500" fill="#CBD5E1">Path count (thicker = 2×)</text>
+    </g>
+  </g>
+</svg>

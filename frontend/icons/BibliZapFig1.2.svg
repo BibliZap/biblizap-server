@@ -1,0 +1,253 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 668" width="960" height="668" role="img" aria-labelledby="title desc">
+  <title id="title">Scoring and Ranking Across All Depths</title>
+  <desc id="desc">Diagram showing how BibliZap scores each unique article (by Lens ID) by summing its citation paths — equivalently, its appearances in the unrolled network — across all depths, then ranks results by descending score with ascending Lens ID as a deterministic tie-breaker.</desc>
+
+  <defs>
+    <filter id="card-shadow" x="-15%" y="-15%" width="130%" height="145%">
+      <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#0F172A" flood-opacity="0.08"/>
+    </filter>
+    <filter id="frame-shadow" x="-4%" y="-4%" width="108%" height="110%">
+      <feDropShadow dx="0" dy="6" stdDeviation="12" flood-color="#0F172A" flood-opacity="0.10"/>
+    </filter>
+    <filter id="glow-amber" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="0" stdDeviation="5" flood-color="#F59E0B" flood-opacity="0.32"/>
+    </filter>
+
+    <linearGradient id="bg-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#F8FAFC"/>
+    </linearGradient>
+    <linearGradient id="band-grad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="50%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#F8FAFC"/>
+    </linearGradient>
+    <linearGradient id="band-grad-soft" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#F1F5F9" stop-opacity="0.72"/>
+      <stop offset="50%" stop-color="#F8FAFC" stop-opacity="0.90"/>
+      <stop offset="100%" stop-color="#F1F5F9" stop-opacity="0.72"/>
+    </linearGradient>
+    <linearGradient id="result-grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFFBEB"/>
+      <stop offset="100%" stop-color="#FEF3C7"/>
+    </linearGradient>
+    <linearGradient id="bar-amber" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#B45309"/>
+    </linearGradient>
+    <linearGradient id="bar-blue" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#60A5FA"/>
+      <stop offset="100%" stop-color="#2563EB"/>
+    </linearGradient>
+    <linearGradient id="bar-teal" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#2DD4BF"/>
+      <stop offset="100%" stop-color="#0D9488"/>
+    </linearGradient>
+
+    <pattern id="dot-grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="12" cy="12" r="0.9" fill="#CBD5E1" fill-opacity="0.45"/>
+    </pattern>
+
+    <marker id="arrow-slate" viewBox="0 0 10 10" refX="8.2" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 1 1.5 L 8.8 5 L 1 8.5 L 2.8 5 Z" fill="#64748B"/>
+    </marker>
+
+    <!-- Prominent Paper X card: 48x60 -->
+    <g id="paper-x" filter="url(#card-shadow)">
+      <path d="M -19,-30 L 13,-30 L 24,-19 L 24,25 Q 24,30 19,30 L -19,30 Q -24,30 -24,25 L -24,-25 Q -24,-30 -19,-30 Z"
+            fill="#FFFBEB" stroke="#D97706" stroke-width="1.8" stroke-linejoin="round"/>
+      <path d="M 13,-30 L 13,-19 L 24,-19 Z" fill="#FDE68A" stroke="#D97706" stroke-width="1.3" stroke-linejoin="round"/>
+      <circle cx="-11" cy="-16" r="8.5" fill="#D97706"/>
+      <text x="-11" y="-12.3" text-anchor="middle" font-family="Inter, 'Segoe UI', 'Liberation Sans', 'Noto Sans', Arial, sans-serif" font-size="10.5" font-weight="800" fill="#FFFFFF">X</text>
+      <rect x="-17" y="-2" width="34" height="2.8" rx="1.4" fill="#475569"/>
+      <rect x="-17" y="5" width="28" height="2.8" rx="1.4" fill="#94A3B8"/>
+      <rect x="-17" y="12" width="34" height="2.8" rx="1.4" fill="#CBD5E1"/>
+      <rect x="-17" y="19" width="20" height="2.8" rx="1.4" fill="#CBD5E1"/>
+    </g>
+
+    <!-- Larger glowing Paper X card for total score: 56x70 -->
+    <g id="paper-x-total" filter="url(#glow-amber)">
+      <path d="M -22,-35 L 15,-35 L 28,-22 L 28,29 Q 28,35 22,35 L -22,35 Q -28,35 -28,29 L -28,-29 Q -28,-35 -22,-35 Z"
+            fill="#FEF3C7" stroke="#B45309" stroke-width="2.1" stroke-linejoin="round"/>
+      <path d="M 15,-35 L 15,-22 L 28,-22 Z" fill="#FCD34D" stroke="#B45309" stroke-width="1.4" stroke-linejoin="round"/>
+      <circle cx="-13" cy="-18" r="10" fill="#B45309"/>
+      <text x="-13" y="-14" text-anchor="middle" font-family="Inter, 'Segoe UI', 'Liberation Sans', 'Noto Sans', Arial, sans-serif" font-size="12" font-weight="800" fill="#FFFFFF">X</text>
+      <rect x="-19" y="-1" width="38" height="3.2" rx="1.6" fill="#334155"/>
+      <rect x="-19" y="7" width="32" height="3" rx="1.5" fill="#64748B"/>
+      <rect x="-19" y="15" width="38" height="3" rx="1.5" fill="#94A3B8"/>
+      <rect x="-19" y="23" width="24" height="3" rx="1.5" fill="#94A3B8"/>
+    </g>
+
+    <style>
+      .sans { font-family: Inter, 'Segoe UI', 'Liberation Sans', 'Noto Sans', Arial, sans-serif; }
+      .mono { font-family: 'DejaVu Sans Mono', 'Liberation Mono', 'SFMono-Regular', Menlo, monospace; }
+    </style>
+  </defs>
+
+  <!-- Outer Rounded Frame -->
+  <rect x="14" y="12" width="932" height="644" rx="20" fill="url(#bg-grad)" stroke="#CBD5E1" stroke-width="1.2" filter="url(#frame-shadow)"/>
+  <rect x="28" y="106" width="904" height="492" rx="14" fill="url(#dot-grid)"/>
+
+  <!-- Header (no FIG. pill) -->
+  <text x="44" y="54.5" class="sans" font-size="22" font-weight="700" letter-spacing="-0.02em" fill="#0F172A">Scoring &amp; Ranking Across All Depths</text>
+  <text x="44" y="79" class="sans" font-size="13" font-weight="400" fill="#64748B">Each article's score counts its appearances (citation paths) summed across every depth; Lens ID breaks ties.</text>
+  <line x1="44" y1="96" x2="916" y2="96" stroke="#E2E8F0" stroke-width="1.2"/>
+
+  <!-- ================= TOP BAND: SUM ACROSS DEPTHS ================= -->
+  <rect x="44" y="114" width="872" height="206" rx="14" fill="url(#band-grad)" stroke="#E2E8F0" stroke-width="1.2"/>
+  <rect x="60" y="128" width="138" height="20" rx="10" fill="#FEF3C7" stroke="#FCD34D" stroke-width="1"/>
+  <text x="129" y="141.5" text-anchor="middle" class="sans" font-size="9.5" font-weight="700" letter-spacing="0.07em" fill="#92400E">SUM ACROSS DEPTHS</text>
+  <text x="210" y="142" class="sans" font-size="12" font-weight="600" fill="#334155">Example: same article (Paper X) found at multiple depths</text>
+
+  <!-- Sub-box 1: Depth 1 (2 copies) -->
+  <rect x="68" y="160" width="218" height="146" rx="12" fill="#F0FDFA" fill-opacity="0.72" stroke="#99F6E4" stroke-width="1.2"/>
+  <rect x="144" y="170" width="66" height="19" rx="9.5" fill="#CCFBF1"/>
+  <text x="177" y="182.8" text-anchor="middle" class="sans" font-size="9.2" font-weight="700" letter-spacing="0.07em" fill="#0F766E">DEPTH 1</text>
+  <use href="#paper-x" transform="translate(141, 232)"/>
+  <use href="#paper-x" transform="translate(213, 232)"/>
+  <text x="177" y="282" text-anchor="middle" class="sans" font-size="12" font-weight="700" fill="#0F766E">2 appearances</text>
+  <text x="177" y="296.5" text-anchor="middle" class="sans" font-size="10" fill="#64748B">2 paths from Depth 0</text>
+
+  <!-- Plus operator -->
+  <g transform="translate(316, 233)">
+    <circle cx="0" cy="0" r="15" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.4" filter="url(#card-shadow)"/>
+    <text x="0" y="6" text-anchor="middle" class="sans" font-size="20" font-weight="600" fill="#334155">+</text>
+  </g>
+
+  <!-- Sub-box 2: Depth 2 (3 copies) -->
+  <rect x="346" y="160" width="278" height="146" rx="12" fill="#EFF6FF" fill-opacity="0.72" stroke="#BFDBFE" stroke-width="1.2"/>
+  <rect x="452" y="170" width="66" height="19" rx="9.5" fill="#DBEAFE"/>
+  <text x="485" y="182.8" text-anchor="middle" class="sans" font-size="9.2" font-weight="700" letter-spacing="0.07em" fill="#1D4ED8">DEPTH 2</text>
+  <use href="#paper-x" transform="translate(413, 232)"/>
+  <use href="#paper-x" transform="translate(485, 232)"/>
+  <use href="#paper-x" transform="translate(557, 232)"/>
+  <text x="485" y="282" text-anchor="middle" class="sans" font-size="12" font-weight="700" fill="#1D4ED8">3 appearances</text>
+  <text x="485" y="296.5" text-anchor="middle" class="sans" font-size="10" fill="#64748B">3 paths in unrolled network</text>
+
+  <!-- Equals operator -->
+  <g transform="translate(654, 233)">
+    <circle cx="0" cy="0" r="15" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.4" filter="url(#card-shadow)"/>
+    <text x="0" y="5.5" text-anchor="middle" class="sans" font-size="19" font-weight="600" fill="#334155">=</text>
+  </g>
+
+  <!-- Sub-box 3: Total Score -->
+  <rect x="684" y="160" width="208" height="146" rx="12" fill="url(#result-grad)" stroke="#F59E0B" stroke-width="1.5"/>
+  <rect x="742" y="169" width="92" height="19" rx="9.5" fill="#FDE68A"/>
+  <text x="788" y="181.8" text-anchor="middle" class="sans" font-size="9.2" font-weight="700" letter-spacing="0.07em" fill="#92400E">TOTAL SCORE</text>
+  <use href="#paper-x-total" transform="translate(788, 235) scale(0.88)"/>
+  <circle cx="814" cy="208" r="12.5" fill="#92400E" stroke="#FFFFFF" stroke-width="2.2"/>
+  <text x="814" y="212.5" text-anchor="middle" class="sans" font-size="12.5" font-weight="800" fill="#FFFFFF">5</text>
+  <text x="788" y="282" text-anchor="middle" class="sans" font-size="12.5" font-weight="700" fill="#92400E">Score = 5</text>
+  <text x="788" y="296.5" text-anchor="middle" class="sans" font-size="10" fill="#78350F">2 + 3 across all depths</text>
+
+  <!-- ================= TRANSITION STEP ================= -->
+  <line x1="480" y1="320" x2="480" y2="368" stroke="#94A3B8" stroke-width="1.6" stroke-dasharray="3 3" marker-end="url(#arrow-slate)"/>
+  <g transform="translate(480, 341)">
+    <rect x="-184" y="-12.5" width="368" height="25" rx="12.5" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2" filter="url(#card-shadow)"/>
+    <text x="0" y="3.8" text-anchor="middle" class="sans" font-size="11" font-weight="600" fill="#334155">Rank descending by score  ·  tie-break by ascending Lens ID</text>
+  </g>
+
+  <!-- ================= BOTTOM BAND: RANKED RESULTS ================= -->
+  <rect x="44" y="374" width="872" height="218" rx="14" fill="url(#band-grad-soft)" stroke="#CBD5E1" stroke-width="1.2"/>
+  <rect x="60" y="388" width="118" height="20" rx="10" fill="#E2E8F0"/>
+  <text x="119" y="401.5" text-anchor="middle" class="sans" font-size="9.5" font-weight="700" letter-spacing="0.07em" fill="#334155">RANKED OUTPUT</text>
+  <text x="190" y="402" class="sans" font-size="12" font-weight="600" fill="#334155">Deduplicated list returned to the user (one row per Lens ID)</text>
+
+  <!-- Row 1: #1 Paper X (score 5) -->
+  <g transform="translate(68, 415)">
+    <rect x="0" y="0" width="824" height="39" rx="10" fill="#FFFBEB" stroke="#F59E0B" stroke-width="1.4" filter="url(#card-shadow)"/>
+    <rect x="12" y="9" width="32" height="21" rx="6" fill="#92400E"/>
+    <text x="28" y="23.5" text-anchor="middle" class="sans" font-size="11" font-weight="800" fill="#FFFFFF">#1</text>
+    <circle cx="64" cy="19.5" r="10.5" fill="#D97706"/>
+    <text x="64" y="23.3" text-anchor="middle" class="sans" font-size="10.5" font-weight="800" fill="#FFFFFF">X</text>
+    <text x="84" y="23.5" class="sans" font-size="12.5" font-weight="700" fill="#0F172A">Paper X</text>
+    <text x="164" y="23.2" class="mono" font-size="11" fill="#64748B">020-418-…</text>
+    <text x="380" y="23" class="sans" font-size="11" font-weight="500" fill="#475569">D1: <tspan font-weight="700" fill="#0F766E">2</tspan>  +  D2: <tspan font-weight="700" fill="#1D4ED8">3</tspan></text>
+    <rect x="518" y="13.5" width="220" height="12" rx="6" fill="#FDE68A"/>
+    <rect x="518" y="13.5" width="220" height="12" rx="6" fill="url(#bar-amber)"/>
+    <rect x="756" y="7.5" width="52" height="24" rx="12" fill="#92400E"/>
+    <text x="782" y="23.5" text-anchor="middle" class="sans" font-size="12" font-weight="800" fill="#FFFFFF">5</text>
+  </g>
+
+  <!-- Row 2: #2 Paper Y (score 4) -->
+  <g transform="translate(68, 456)">
+    <rect x="0" y="0" width="824" height="39" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2" filter="url(#card-shadow)"/>
+    <rect x="12" y="9" width="32" height="21" rx="6" fill="#E2E8F0"/>
+    <text x="28" y="23.5" text-anchor="middle" class="sans" font-size="11" font-weight="700" fill="#334155">#2</text>
+    <circle cx="64" cy="19.5" r="10.5" fill="#2563EB"/>
+    <text x="64" y="23.3" text-anchor="middle" class="sans" font-size="10.5" font-weight="800" fill="#FFFFFF">Y</text>
+    <text x="84" y="23.5" class="sans" font-size="12.5" font-weight="600" fill="#0F172A">Paper Y</text>
+    <text x="164" y="23.2" class="mono" font-size="11" fill="#64748B">053-109-…</text>
+    <text x="380" y="23" class="sans" font-size="11" font-weight="500" fill="#475569">D1: <tspan font-weight="700" fill="#94A3B8">0</tspan>  +  D2: <tspan font-weight="700" fill="#1D4ED8">4</tspan></text>
+    <rect x="518" y="13.5" width="220" height="12" rx="6" fill="#E2E8F0"/>
+    <rect x="518" y="13.5" width="176" height="12" rx="6" fill="url(#bar-blue)"/>
+    <rect x="756" y="7.5" width="52" height="24" rx="12" fill="#2563EB"/>
+    <text x="782" y="23.5" text-anchor="middle" class="sans" font-size="12" font-weight="700" fill="#FFFFFF">4</text>
+  </g>
+
+  <!-- Row 3: #3 Paper Z (score 2, wins tie via Lens ID 014 < 089) -->
+  <g transform="translate(68, 500)">
+    <rect x="0" y="0" width="824" height="39" rx="10" fill="#FFFFFF" stroke="#99F6E4" stroke-width="1.2" filter="url(#card-shadow)"/>
+    <rect x="12" y="9" width="32" height="21" rx="6" fill="#CCFBF1"/>
+    <text x="28" y="23.5" text-anchor="middle" class="sans" font-size="11" font-weight="700" fill="#0F766E">#3</text>
+    <circle cx="64" cy="19.5" r="10.5" fill="#0D9488"/>
+    <text x="64" y="23.3" text-anchor="middle" class="sans" font-size="10.5" font-weight="800" fill="#FFFFFF">Z</text>
+    <text x="84" y="23.5" class="sans" font-size="12.5" font-weight="600" fill="#0F172A">Paper Z</text>
+    <rect x="157" y="9.5" width="86" height="20" rx="5" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1"/>
+    <text x="200" y="23.2" text-anchor="middle" class="mono" font-size="11" font-weight="700" fill="#0F766E">014-892-…</text>
+    <text x="380" y="23" class="sans" font-size="11" font-weight="500" fill="#475569">D1: <tspan font-weight="700" fill="#0F766E">1</tspan>  +  D2: <tspan font-weight="700" fill="#1D4ED8">1</tspan></text>
+    <rect x="518" y="13.5" width="220" height="12" rx="6" fill="#E2E8F0"/>
+    <rect x="518" y="13.5" width="88" height="12" rx="6" fill="url(#bar-teal)"/>
+    <rect x="756" y="7.5" width="52" height="24" rx="12" fill="#0D9488"/>
+    <text x="782" y="23.5" text-anchor="middle" class="sans" font-size="12" font-weight="700" fill="#FFFFFF">2</text>
+  </g>
+
+  <!-- Row 4: #4 Paper W (score 2, second in tie via Lens ID 089 > 014) -->
+  <g transform="translate(68, 544)">
+    <rect x="0" y="0" width="824" height="39" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2" filter="url(#card-shadow)"/>
+    <rect x="12" y="9" width="32" height="21" rx="6" fill="#E2E8F0"/>
+    <text x="28" y="23.5" text-anchor="middle" class="sans" font-size="11" font-weight="700" fill="#475569">#4</text>
+    <circle cx="64" cy="19.5" r="10.5" fill="#64748B"/>
+    <text x="64" y="23.3" text-anchor="middle" class="sans" font-size="10.5" font-weight="800" fill="#FFFFFF">W</text>
+    <text x="84" y="23.5" class="sans" font-size="12.5" font-weight="600" fill="#0F172A">Paper W</text>
+    <rect x="157" y="9.5" width="86" height="20" rx="5" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1"/>
+    <text x="200" y="23.2" text-anchor="middle" class="mono" font-size="11" font-weight="600" fill="#475569">089-311-…</text>
+    <text x="380" y="23" class="sans" font-size="11" font-weight="500" fill="#475569">D1: <tspan font-weight="700" fill="#94A3B8">0</tspan>  +  D2: <tspan font-weight="700" fill="#1D4ED8">2</tspan></text>
+    <rect x="518" y="13.5" width="220" height="12" rx="6" fill="#E2E8F0"/>
+    <rect x="518" y="13.5" width="88" height="12" rx="6" fill="#64748B"/>
+    <rect x="756" y="7.5" width="52" height="24" rx="12" fill="#64748B"/>
+    <text x="782" y="23.5" text-anchor="middle" class="sans" font-size="12" font-weight="700" fill="#FFFFFF">2</text>
+  </g>
+
+  <!-- Crisp tie-break bracket connecting #3 (014-892) and #4 (089-311) -->
+  <path d="M 316,519.5 L 325,519.5 L 325,563.5 L 316,563.5" fill="none" stroke="#0D9488" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="331" y="531" width="90" height="21" rx="10.5" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1"/>
+  <text x="376" y="544.8" text-anchor="middle" class="mono" font-size="9.2" font-weight="700" fill="#0F766E">014 &lt; 089</text>
+
+  <!-- ================= LEGEND FOOTER ================= -->
+  <line x1="44" y1="604" x2="916" y2="604" stroke="#E2E8F0" stroke-width="1.2"/>
+
+  <g transform="translate(480, 628)">
+    <g transform="translate(-396, 0)">
+      <circle cx="8" cy="0" r="8" fill="#D97706"/>
+      <text x="8" y="3.2" text-anchor="middle" class="sans" font-size="8.5" font-weight="800" fill="#FFFFFF">X</text>
+      <text x="23" y="4" class="sans" font-size="11.2" font-weight="500" fill="#334155">Same paper (matched by Lens ID)</text>
+    </g>
+
+    <g transform="translate(-134, 0)">
+      <rect x="0" y="-8" width="22" height="16" rx="4" fill="#CCFBF1" stroke="#5EEAD4" stroke-width="1"/>
+      <text x="11" y="3.2" text-anchor="middle" class="sans" font-size="8.2" font-weight="700" fill="#0F766E">D1</text>
+      <text x="28" y="3.5" class="sans" font-size="10.5" font-weight="700" fill="#64748B">+</text>
+      <rect x="39" y="-8" width="22" height="16" rx="4" fill="#DBEAFE" stroke="#93C5FD" stroke-width="1"/>
+      <text x="50" y="3.2" text-anchor="middle" class="sans" font-size="8.2" font-weight="700" fill="#1D4ED8">D2</text>
+      <text x="69" y="4" class="sans" font-size="11.2" font-weight="500" fill="#334155">Summed across all depths</text>
+    </g>
+
+    <g transform="translate(114, 0)">
+      <rect x="0" y="-9" width="66" height="18" rx="9" fill="#F0FDFA" stroke="#5EEAD4" stroke-width="1"/>
+      <text x="33" y="3" text-anchor="middle" class="mono" font-size="8.5" font-weight="700" fill="#0F766E">014 &lt; 089</text>
+      <text x="74" y="4" class="sans" font-size="11.2" font-weight="500" fill="#334155">Ascending Lens ID breaks ties</text>
+    </g>
+  </g>
+</svg>
