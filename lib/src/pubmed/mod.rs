@@ -7,6 +7,8 @@
 //! The snowballing functionality here is more limited, focusing on retrieving
 //! article details based on PMIDs and finding citing/referenced articles via E-Utilities.
 
+use std::sync::LazyLock;
+
 use anyhow::{Context, Result};
 use regex::Regex;
 
@@ -38,19 +40,21 @@ static ASC_URL_BASE: &str = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/elink
 /// Base URL for finding articles referenced by a given PubMed ID (refs).
 static DESC_URL_BASE: &str = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/elink.fcgi?dbfrom=pubmed&linkname=pubmed_pubmed_refs&id=";
 
-// Lazy static initialization for compiled regex patterns.
-lazy_static::lazy_static! {
-    /// Compiled regex for extracting PMID.
-    static ref PMID_REGEX: Regex = Regex::new(PMID_PATTERN).expect("PMID_REGEX failed to compile");
-    /// Compiled regex for extracting Title.
-    static ref TITLE_REGEX: Regex = Regex::new(TITLE_PATTERN).expect("TITLE_REGEX failed to compile");
-    /// Compiled regex for extracting Abstract.
-    static ref ABSTRACT_REGEX: Regex = Regex::new(ABSTRACT_PATTERN).expect("ABSTRACT_REGEX failed to compile");
-    /// Compiled regex for extracting Authors.
-    static ref AUTHOR_REGEX: Regex = Regex::new(AUTHOR_PATTERN).expect("AUTHOR_REGEX failed to compile");
-    /// Compiled regex for extracting <Id> tags from E-Utilities responses.
-    static ref ID_REGEX: Regex = Regex::new("(?s)<Id>(.*?)</Id>").expect("AUTHOR_REGEX failed to compile");
-}
+/// Compiled regex for extracting PMID.
+static PMID_REGEX: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(PMID_PATTERN).expect("PMID_REGEX failed to compile"));
+/// Compiled regex for extracting Title.
+static TITLE_REGEX: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(TITLE_PATTERN).expect("TITLE_REGEX failed to compile"));
+/// Compiled regex for extracting Abstract.
+static ABSTRACT_REGEX: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(ABSTRACT_PATTERN).expect("ABSTRACT_REGEX failed to compile"));
+/// Compiled regex for extracting Authors.
+static AUTHOR_REGEX: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(AUTHOR_PATTERN).expect("AUTHOR_REGEX failed to compile"));
+/// Compiled regex for extracting <Id> tags from E-Utilities responses.
+static ID_REGEX: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new("(?s)<Id>(.*?)</Id>").expect("ID_REGEX failed to compile"));
 
 /// Represents an article with core bibliographic information retrieved from PubMed.
 #[derive(Debug, Clone, PartialEq)]

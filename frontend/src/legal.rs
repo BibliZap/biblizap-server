@@ -1,4 +1,3 @@
-use rand::seq::SliceRandom;
 use yew::prelude::*;
 use yew_router::prelude::Link;
 
@@ -7,10 +6,12 @@ use crate::common::Route;
 /// Component for displaying legal information, including disclaimer, privacy policy, etc.
 #[function_component(LegalInformation)]
 pub fn legal_information() -> Html {
-    let mut rng = rand::rng();
-
     let mut creators: [&str; 3] = ["Bastien Le Guellec", "Raphaël Bentégeac", "Victor Leblanc"];
-    creators.shuffle(&mut rng);
+    // Fisher-Yates shuffle via browser Math.random() to avoid pulling rand/getrandom into WASM.
+    for i in (1..creators.len()).rev() {
+        let j = (js_sys::Math::random() * (i + 1) as f64) as usize;
+        creators.swap(i, j);
+    }
 
     let creators = creators.join(", ");
 

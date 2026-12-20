@@ -32,13 +32,9 @@ web-sys = { version = "0.3.107", features = [
 ] }
 yew = { version = "0.23.0", features = ["csr"] }
 yew-router = "0.20.0"
-getrandom = { version = "0.4", features = ["wasm_js"] }
-rand = "0.10.4"
-shuffle = "0.2.1"
 js-sys = "0.3.107"
 gloo-utils = "0.3.1"
 csv = "1.4.0"
-inflections = "1.1.1"
 gloo-file = { version = "0.4.1", features = ["futures"] }
 rust_xlsxwriter = { version = "0.106.0", features = ["wasm", "serde"] }
 url = "2.5.9"
