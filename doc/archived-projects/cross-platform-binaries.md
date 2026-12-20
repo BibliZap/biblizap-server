@@ -1,7 +1,7 @@
-# Active Project: Portable Cross-Platform Executables
+# Archived Project: Portable Cross-Platform Executables
 
-## Priority
-1 (Next — after archived `merge-cache-database.md`)
+## Status
+Completed for Linux (`x86_64-unknown-linux-musl`) and Windows (`x86_64-pc-windows-gnu`); macOS deferred to avoid depending on hosted GitHub macOS runners.
 
 ## Goal
 Produce portable, self-contained `biblizap-server` executables targeting Linux (static binary that runs across distributions regardless of `glibc` version), Windows, and later macOS.
@@ -23,5 +23,10 @@ Produce portable, self-contained `biblizap-server` executables targeting Linux (
    - Added Windows config discovery (`%PROGRAMDATA%`, `%APPDATA%`, `%USERPROFILE%\.config`, `.\biblizap.toml`) alongside Unix `/etc/biblizap` and XDG paths in `src/config.rs`, with unit tests covering both Unix and Windows path resolution.
    - Added `x86_64-pc-windows-gnu` (`mingw-w64`) support to `build.sh` and verified standalone `biblizap-server.exe` release build (links only stock Windows system/UCRT DLLs).
 
-3. **macOS Support (`aarch64-apple-darwin` / `x86_64-apple-darwin`) — Later**
-   - Evaluate CI runner build (`macos-latest`, noting GitLab SaaS free-tier runner constraints) vs cross-compilation (`osxcross` / Apple SDK caveats for `aws-lc-sys`, `zstd-sys`, `libsqlite3-sys`, and Apple system frameworks) and add reproducible build instructions / release packaging.
+3. **macOS Support (`aarch64-apple-darwin` / `x86_64-apple-darwin`) — Deferred**
+   - Skipped for now to avoid depending on GitHub-hosted `macos-latest` runners for verification; Linux `musl` and Windows `mingw-w64` cover the primary targets with reproducible local and CI builds.
+
+## Packaging & Release Pipeline
+- Release profile enables `strip = "symbols"` and `lto = "thin"` (keeping default `opt-level = 3`), with `strip = "none"` on `[profile.wasm-release]` so `wasm-opt -Oz` runs cleanly (`28M` static Linux `musl`, `26M` Windows `.exe`, `2.3M` `frontend/dist`).
+- `scripts/package-release.sh` builds both targets, smoke-tests the Linux binary's `--version`, verifies the tag matches `Cargo.toml`, and produces versioned `.tar.gz`/`.zip` archives (binary + `biblizap.example.toml` + `README.md` + `LICENSE`) plus `SHA256SUMS.txt`.
+- `.github/workflows/release.yml` runs on `v*` tag pushes, gates publishing behind `.github/workflows/ci.yml` (`workflow_call`), and creates the GitHub Release only after CI, both cross-builds, and the smoke check succeed.

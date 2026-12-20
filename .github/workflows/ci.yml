@@ -9,6 +9,7 @@ on:
     # Weekly RustSec audit even when no commits are pushed
     - cron: "0 8 * * 1"
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
