@@ -32,6 +32,49 @@ for cmd in trunk musl-gcc x86_64-w64-mingw32-gcc tar zip sha256sum; do
     fi
 done
 
+CHANGELOG_FILE="$ROOT_DIR/CHANGELOG.md"
+NOTES_FILE="$ROOT_DIR/target/RELEASE_NOTES.md"
+
+if [[ ! -f "$CHANGELOG_FILE" ]]; then
+    echo "❌ Missing $CHANGELOG_FILE" >&2
+    exit 1
+fi
+
+mkdir -p "$ROOT_DIR/target"
+awk -v ver="$CARGO_VERSION" '
+    BEGIN { prefix = "## [" ver "]" }
+    index($0, prefix) == 1 {
+        rest = substr($0, length(prefix) + 1)
+        if (rest == "" || rest ~ /^[[:space:]-]/) {
+            found = 1
+            next
+        }
+    }
+    found && /^## / { exit }
+    found { lines[++n] = $0 }
+    END {
+        if (!found) exit 2
+        start = 1
+        while (start <= n && lines[start] ~ /^[[:space:]]*$/) start++
+        end = n
+        while (end >= start && lines[end] ~ /^[[:space:]]*$/) end--
+        if (start > end) exit 3
+        for (i = start; i <= end; i++) print lines[i]
+    }
+' "$CHANGELOG_FILE" > "$NOTES_FILE" || {
+    rc=$?
+    rm -f "$NOTES_FILE"
+    if [[ "$rc" -eq 2 ]]; then
+        echo "❌ Missing '## [${CARGO_VERSION}]' section in CHANGELOG.md" >&2
+    elif [[ "$rc" -eq 3 ]]; then
+        echo "❌ '## [${CARGO_VERSION}]' section in CHANGELOG.md is empty" >&2
+    else
+        echo "❌ Failed to extract release notes from CHANGELOG.md (exit $rc)" >&2
+    fi
+    exit 1
+}
+echo "📝 Extracted release notes for ${TAG} from CHANGELOG.md"
+
 echo "📦 Packaging biblizap-server ${TAG}..."
 
 ./build.sh --release --target x86_64-unknown-linux-musl

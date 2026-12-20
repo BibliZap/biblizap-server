@@ -82,4 +82,4 @@ jobs:
           target/release-dist/*
           --verify-tag
           --title "${GITHUB_REF_NAME}"
-          --generate-notes
+          --notes-file target/RELEASE_NOTES.md
